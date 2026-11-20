@@ -35,27 +35,48 @@ enum PlannerMobileView {
   today,
   week,
 }
-
+enum TaskAssignee {
+  Kora,
+  Yukich,
+  Both,
+}
+enum TaskRepeatType {
+  none,
+  daily,
+  weekly,
+  everyNdays,
+  monthly,
+  everyNweeks,
+  everyNhours
+}
 // Модель одной демонстрационной задачи.
 // Пока данные хранятся непосредственно в коде.
 class PlannerTask {
   const PlannerTask({
-    required this.dayOffset,
-    required this.time,
+    required this.dateTime,
     required this.title,
+    this.description = '',
     required this.owner,
     required this.color,
     this.isImportant = false,
+    this.notificationEnabled = false,
+    this.reminderAt,
+    this.repeatType = TaskRepeatType.none,
+    this.repeatInterval = 1,
   });
 
   // 0 - понедельник, 1 - вторник и так далее.
-  final int dayOffset;
-
-  final String time;
+  final DateTime dateTime;
   final String title;
   final String owner;
+  final String description;
   final Color color;
   final bool isImportant;
+
+  final bool notificationEnabled;
+  final DateTime? reminderAt;
+  final TaskRepeatType repeatType;
+  final int repeatInterval;
 }
 
 class PlannerScreen extends StatefulWidget {
@@ -78,68 +99,59 @@ class _PlannerScreenState extends State<PlannerScreen> {
 
   // Демонстрационные задачи для проверки интерфейса.
   // Позже заменим их реальными данными из Supabase.
-  static const List<PlannerTask> _demoTasks = [
+  List<PlannerTask> get _demoTasks => [
     PlannerTask(
-      dayOffset: 0,
-      time: '09:30',
+      dateTime: _dateForDay(0, 9, 30),
       title: 'Спланировать неделю',
       owner: 'Оба',
       color: Color(0xFFB8ACFF),
       isImportant: true,
     ),
     PlannerTask(
-      dayOffset: 0,
-      time: '18:00',
+      dateTime: _dateForDay(0, 18, 0),
       title: 'Купить продукты',
       owner: 'Кора',
       color: Color(0xFF78DCCB),
     ),
     PlannerTask(
-      dayOffset: 1,
-      time: '17:30',
+      dateTime: _dateForDay(1, 17, 30),
       title: 'Поработать над проектом',
       owner: 'Юкич',
       color: Color(0xFF83B8FF),
       isImportant: true,
     ),
     PlannerTask(
-      dayOffset: 2,
-      time: '19:00',
+      dateTime: _dateForDay(2, 19, 0),
       title: 'Приготовить ужин',
       owner: 'Оба',
       color: Color(0xFFFFC078),
     ),
     PlannerTask(
-      dayOffset: 3,
-      time: '10:00',
+      dateTime: _dateForDay(3, 10, 0),
       title: 'Разобрать дела',
       owner: 'Кора',
       color: Color(0xFFFF91B5),
     ),
     PlannerTask(
-      dayOffset: 3,
-      time: '19:30',
+      dateTime: _dateForDay(3, 19, 30),
       title: 'Прогулка',
       owner: 'Оба',
       color: Color(0xFF78DCCB),
     ),
     PlannerTask(
-      dayOffset: 4,
-      time: '20:00',
+      dateTime: _dateForDay(4, 20, 0),
       title: 'Вечер кино',
       owner: 'Оба',
       color: Color(0xFFB8ACFF),
     ),
     PlannerTask(
-      dayOffset: 5,
-      time: '12:00',
+      dateTime: _dateForDay(5, 12, 0),
       title: 'Уборка дома',
       owner: 'Оба',
       color: Color(0xFF83B8FF),
     ),
     PlannerTask(
-      dayOffset: 6,
-      time: '17:00',
+      dateTime: _dateForDay(6, 17, 0),
       title: 'Подготовить следующую неделю',
       owner: 'Юкич',
       color: Color(0xFFFFC078),
@@ -152,7 +164,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
   // Какое представление выбрано на узком экране.
   PlannerMobileView _mobileView = PlannerMobileView.today;
 
-  // Сегодняшняя дата без информации о часах и минутах.
+  // Сегодняшняя дата без информации о часах и минутах.2
   DateTime get _today {
     final now = DateTime.now();
 
@@ -165,13 +177,30 @@ class _PlannerScreenState extends State<PlannerScreen> {
       Duration(days: _today.weekday - 1),
     );
   }
+  DateTime _dateForDay(
+    int dayOffset,
+    int hour,
+    int minute, 
+  ){
+    final date = _weekStart.add(Duration(days: dayOffset));
+
+    return DateTime(
+      date.year,
+      date.month,
+      date.day,
+      hour,
+      minute,
+    );
+  }
 
   // Возвращаем задачи для конкретного дня недели.
-  List<PlannerTask> _tasksForDay(int dayOffset) {
-    return _demoTasks
-        .where((task) => task.dayOffset == dayOffset)
-        .toList();
-  }
+List<PlannerTask> _tasksForDay(DateTime date) {
+  return _demoTasks.where((task) {
+    return task.dateTime.year == date.year &&
+        task.dateTime.month == date.month &&
+        task.dateTime.day == date.day;
+  }).toList();
+}
 
   @override
   Widget build(BuildContext context) {
@@ -410,7 +439,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                   ),
                   child: _DayColumn(
                     date: date,
-                    tasks: _tasksForDay(index),
+                    tasks: _tasksForDay(date),
                     isToday: index == _today.weekday - 1,
                   ),
                 ),
@@ -502,7 +531,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
 
   // Список задач на сегодняшний день.
   Widget _buildTodayList() {
-    final tasks = _tasksForDay(_today.weekday - 1);
+    final tasks = _tasksForDay(_today);
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 16),
@@ -604,7 +633,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
 
         return _MobileDayCard(
           date: date,
-          tasks: _tasksForDay(index),
+          tasks: _tasksForDay(date),
           isToday: index == _today.weekday - 1,
         );
       },
@@ -909,7 +938,7 @@ class _TaskCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        task.time,
+                        _formatTime(task.dateTime),
                         style: TextStyle(
                           color: task.color,
                           fontSize: compact ? 10 : 12,
@@ -970,6 +999,13 @@ class _TaskCard extends StatelessWidget {
       ),
     );
   }
+}
+
+String _formatTime(DateTime dateTime) {
+  final hour = dateTime.hour.toString().padLeft(2, '0');
+  final minute = dateTime.minute.toString().padLeft(2, '0');
+
+  return '$hour:$minute';
 }
 
 // Вспомогательные функции форматирования дат.
