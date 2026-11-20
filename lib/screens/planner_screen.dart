@@ -36,9 +36,9 @@ enum PlannerMobileView {
   week,
 }
 enum TaskAssignee {
-  Kora,
-  Yukich,
-  Both,
+  kora,
+  yukich,
+  both,
 }
 enum TaskRepeatType {
   none,
@@ -236,6 +236,19 @@ List<PlannerTask> _tasksForDay(DateTime date) {
           },
         ),
       ),
+      floatingActionButton: _activeSection == 'План'
+          ? FloatingActionButton.extended(
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Здесь будет форма создания задачи'),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('Создать задачу'),
+            )
+          : null,
     );
   }
 
@@ -910,10 +923,10 @@ class _TaskCard extends StatelessWidget {
       width: double.infinity,
       padding: EdgeInsets.all(compact ? 7 : 12),
       decoration: BoxDecoration(
-        color: task.color.withOpacity(0.12),
+        color: task.color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: task.color.withOpacity(0.35),
+          color: task.color.withValues(alpha: 0.35),
         ),
       ),
       child: Row(
