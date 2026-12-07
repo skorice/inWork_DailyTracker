@@ -4,6 +4,7 @@ import 'movies_screen.dart';
 import 'recepies_screen.dart';
 import 'series_screen.dart';
 import '../widgets/task_form.dart';
+import '../models/planner_task.dart';
 
 // Названия дней и месяцев на русском языке.
 const List<String> _weekdays = [
@@ -41,44 +42,7 @@ enum TaskAssignee {
   yukich,
   both,
 }
-enum TaskRepeatType {
-  none,
-  daily,
-  weekly,
-  everyNdays,
-  monthly,
-  everyNweeks,
-  everyNhours
-}
-// Модель одной демонстрационной задачи.
-// Пока данные хранятся непосредственно в коде.
-class PlannerTask {
-  const PlannerTask({
-    required this.dateTime,
-    required this.title,
-    this.description = '',
-    required this.owner,
-    required this.color,
-    this.isImportant = false,
-    this.notificationEnabled = false,
-    this.reminderAt,
-    this.repeatType = TaskRepeatType.none,
-    this.repeatInterval = 1,
-  });
 
-  // 0 - понедельник, 1 - вторник и так далее.
-  final DateTime dateTime;
-  final String title;
-  final String owner;
-  final String description;
-  final Color color;
-  final bool isImportant;
-
-  final bool notificationEnabled;
-  final DateTime? reminderAt;
-  final TaskRepeatType repeatType;
-  final int repeatInterval;
-}
 
 class PlannerScreen extends StatefulWidget {
   const PlannerScreen({super.key});

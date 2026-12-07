@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../models/task_repeat_type.dart';
+
 class TaskForm extends StatefulWidget {
   const TaskForm({super.key});
 
@@ -8,60 +10,84 @@ class TaskForm extends StatefulWidget {
 }
 
 class _TaskFormState extends State<TaskForm> {
+  // Контроллеры текстовых полей.
+  final TextEditingController _titleController = TextEditingController();
+  final TextEditingController _descriptionController = TextEditingController();
+  final TextEditingController _repeatIntervalController =
+      TextEditingController(text: '2');
 
-  final TextEditingController _titleController =
-    TextEditingController();
-  final TextEditingController _descriptionController =
-    TextEditingController();
+  // Дата и время самой задачи.
   DateTime _selectedDate = DateTime.now();
-
   TimeOfDay _selectedTime = TimeOfDay.now();
 
-  // Исполнитель задачи.
-String _selectedOwner = 'Оба';
+  // Настройки напоминания.
+  bool _notificationEnabled = false;
+  DateTime? _reminderAt;
 
-// Цвет задачи по умолчанию.
-Color _selectedColor = const Color(0xFFB8ACFF);
+  // Исполнитель, цвет и важность.
+  String _selectedOwner = 'Оба';
+  Color _selectedColor = const Color(0xFFB8ACFF);
+  bool _isImportant = false;
 
-// Важность задачи.
-bool _isImportant = false;
+  // Настройки повторения.
+  TaskRepeatType _selectedRepeatType = TaskRepeatType.none;
 
-// Доступные цвета задач.
-static const List<Color> _availableColors = [
-  Color(0xFFB8ACFF),
-  Color(0xFF78DCCB),
-  Color(0xFF83B8FF),
-  Color(0xFFFFC078),
-  Color(0xFFFF91B5),
-];
+  // Доступные цвета задач.
+  static const List<Color> _availableColors = [
+    Color(0xFFB8ACFF),
+    Color(0xFF78DCCB),
+    Color(0xFF83B8FF),
+    Color(0xFFFFC078),
+    Color(0xFFFF91B5),
+  ];
+
+  // Объединяем выбранную дату и время задачи.
+  DateTime get _taskDateTime {
+    return DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+      _selectedTime.hour,
+      _selectedTime.minute,
+    );
+  }
+
+  // Если пользователь не выбрал напоминание вручную,
+  // предлагаем время за 15 минут до задачи.
+  DateTime get _effectiveReminderAt {
+    return _reminderAt ??
+        _taskDateTime.subtract(const Duration(minutes: 15));
+  }
 
   @override
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
+    _repeatIntervalController.dispose();
     super.dispose();
   }
 
+  // Выбор даты задачи.
   Future<void> _selectDate() async {
-  final DateTime? pickedDate = await showDatePicker(
-    context: context,
-    initialDate: _selectedDate,
-    firstDate: DateTime(2000),
-    lastDate: DateTime(2100),
-  );
+    final DateTime? pickedDate = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
 
-  if (pickedDate == null) return;
+    if (!mounted || pickedDate == null) return;
 
-  setState(() {
-    _selectedDate = pickedDate;
-  });
+    setState(() {
+      _selectedDate = pickedDate;
+    });
   }
 
+  // Выбор времени задачи в 24-часовом формате.
   Future<void> _selectTime() async {
     final TimeOfDay? pickedTime = await showTimePicker(
       context: context,
       initialTime: _selectedTime,
-
       builder: (context, child) {
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(
@@ -72,188 +98,354 @@ static const List<Color> _availableColors = [
       },
     );
 
-    if (pickedTime == null) return;
+    if (!mounted || pickedTime == null) return;
 
     setState(() {
       _selectedTime = pickedTime;
     });
   }
 
+  // Выбор даты напоминания.
+  Future<void> _selectReminderDate() async {
+    final currentReminder = _effectiveReminderAt;
+
+    final DateTime? pickedDate = await showDatePicker(
+      context: context,
+      initialDate: currentReminder,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+
+    if (!mounted || pickedDate == null) return;
+
+    setState(() {
+      _reminderAt = DateTime(
+        pickedDate.year,
+        pickedDate.month,
+        pickedDate.day,
+        currentReminder.hour,
+        currentReminder.minute,
+      );
+    });
+  }
+
+  // Выбор времени напоминания в 24-часовом формате.
+  Future<void> _selectReminderTime() async {
+    final currentReminder = _effectiveReminderAt;
+
+    final TimeOfDay? pickedTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(currentReminder),
+      builder: (context, child) {
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            alwaysUse24HourFormat: true,
+          ),
+          child: child!,
+        );
+      },
+    );
+
+    if (!mounted || pickedTime == null) return;
+
+    setState(() {
+      _reminderAt = DateTime(
+        currentReminder.year,
+        currentReminder.month,
+        currentReminder.day,
+        pickedTime.hour,
+        pickedTime.minute,
+      );
+    });
+  }
+
+  // Форматирование даты для кнопок.
   String _formatDate(DateTime date) {
-  final day = date.day.toString().padLeft(2, '0');
-  final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
 
-  return '$day.$month.${date.year}';
-}
+    return '$day.$month.${date.year}';
+  }
 
-String _formatTime(TimeOfDay time) {
-  final hour = time.hour.toString().padLeft(2, '0');
-  final minute = time.minute.toString().padLeft(2, '0');
+  // Форматирование времени для кнопок.
+  String _formatTime(TimeOfDay time) {
+    final hour = time.hour.toString().padLeft(2, '0');
+    final minute = time.minute.toString().padLeft(2, '0');
 
-  return '$hour:$minute';
-}
+    return '$hour:$minute';
+  }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Новая задача'),
-
-  content: SizedBox(
-    width: 360,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // Название задачи
-        TextField(
-          controller: _titleController,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Название задачи',
-            hintText: 'Например, купить продукты',
-            border: OutlineInputBorder(),
-          ),
-        ),
-
-        const SizedBox(height: 16),
-
-        // Описание задачи
-        TextField(
-          controller: _descriptionController,
-          minLines: 2,
-          maxLines: 4,
-          decoration: const InputDecoration(
-            labelText: 'Описание',
-            hintText: 'Дополнительная информация',
-            border: OutlineInputBorder(),
-            alignLabelWithHint: true,
-          ),
-        ),
-
-        const SizedBox(height: 20),
-
-        // Выбор даты и времени
-        Row(
+      scrollable: true,
+      content: SizedBox(
+        width: 400,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _selectDate,
-                icon: const Icon(Icons.calendar_month),
-                label: Text(_formatDate(_selectedDate)),
+            // Название задачи.
+            TextField(
+              controller: _titleController,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Название задачи',
+                hintText: 'Например, купить продукты',
+                border: OutlineInputBorder(),
               ),
             ),
 
-            const SizedBox(width: 10),
+            const SizedBox(height: 16),
 
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _selectTime,
-                icon: const Icon(Icons.access_time),
-                label: Text(_formatTime(_selectedTime)),
+            // Описание задачи.
+            TextField(
+              controller: _descriptionController,
+              minLines: 2,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                labelText: 'Описание',
+                hintText: 'Дополнительная информация',
+                border: OutlineInputBorder(),
+                alignLabelWithHint: true,
               ),
             ),
-          ],
-        ),
-        const SizedBox(height: 20),
 
-        // Выбор исполнителя.
-        DropdownButtonFormField<String>(
-          initialValue: _selectedOwner,
-          isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'Исполнитель',
-            border: OutlineInputBorder(),
-          ),
-          items: const [
-            DropdownMenuItem(
-              value: 'Кора',
-              child: Text('Кора'),
-            ),
-            DropdownMenuItem(
-              value: 'Юкич',
-              child: Text('Юкич'),
-            ),
-            DropdownMenuItem(
-              value: 'Оба',
-              child: Text('Оба'),
-            ),
-          ],
-          onChanged: (value) {
-            if (value == null) return;
+            const SizedBox(height: 20),
 
-            setState(() {
-              _selectedOwner = value;
-            });
-          },
-        ),
-        const SizedBox(height: 20),
-
-        // Подпись палитры.
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            'Цвет задачи',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-        ),
-
-        const SizedBox(height: 12),
-
-        // Палитра цветов.
-        Wrap(
-          spacing: 14,
-          runSpacing: 10,
-          children: _availableColors.map((color) {
-            final bool isSelected = _selectedColor == color;
-
-            return InkWell(
-              onTap: () {
-                setState(() {
-                  _selectedColor = color;
-                });
-              },
-              borderRadius: BorderRadius.circular(30),
-              child: Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: isSelected
-                        ? Colors.white
-                        : Colors.transparent,
-                    width: 3,
+            // Дата и время выполнения задачи.
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _selectDate,
+                    icon: const Icon(Icons.calendar_month),
+                    label: Text(_formatDate(_selectedDate)),
                   ),
                 ),
-                child: isSelected
-                    ? const Icon(
-                        Icons.check,
-                        color: Color(0xFF181622),
-                        size: 19,
-                      )
-                    : null,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _selectTime,
+                    icon: const Icon(Icons.access_time),
+                    label: Text(_formatTime(_selectedTime)),
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+
+            // Переключатель напоминания.
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Напоминание'),
+              subtitle: Text(
+                _notificationEnabled
+                    ? 'Напоминание включено'
+                    : 'Без напоминания',
               ),
-            );
-          }).toList(),
+              value: _notificationEnabled,
+              onChanged: (enabled) {
+                setState(() {
+                  _notificationEnabled = enabled;
+                });
+              },
+            ),
+
+            // Дата и время напоминания показываются,
+            // только если переключатель включён.
+            if (_notificationEnabled) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _selectReminderDate,
+                      icon: const Icon(Icons.calendar_month),
+                      label: Text(_formatDate(_effectiveReminderAt)),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _selectReminderTime,
+                      icon: const Icon(Icons.access_time),
+                      label: Text(
+                        _formatTime(
+                          TimeOfDay.fromDateTime(_effectiveReminderAt),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'По умолчанию за 15 минут до задачи',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF9B9BAA),
+                ),
+              ),
+            ],
+
+            const SizedBox(height: 20),
+
+            // Повторение задачи.
+            DropdownButtonFormField<TaskRepeatType>(
+              initialValue: _selectedRepeatType,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Повторение',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: TaskRepeatType.none,
+                  child: Text('Не повторять'),
+                ),
+                DropdownMenuItem(
+                  value: TaskRepeatType.daily,
+                  child: Text('Ежедневно'),
+                ),
+                DropdownMenuItem(
+                  value: TaskRepeatType.everyNDays,
+                  child: Text('Каждые N дней'),
+                ),
+                DropdownMenuItem(
+                  value: TaskRepeatType.weekly,
+                  child: Text('Каждую неделю'),
+                ),
+                DropdownMenuItem(
+                  value: TaskRepeatType.everyNWeeks,
+                  child: Text('Каждые N недель'),
+                ),
+                DropdownMenuItem(
+                  value: TaskRepeatType.monthly,
+                  child: Text('Ежемесячно'),
+                ),
+                DropdownMenuItem(
+                  value: TaskRepeatType.everyNHours,
+                  child: Text('Каждые N часов'),
+                ),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+
+                setState(() {
+                  _selectedRepeatType = value;
+                });
+              },
+            ),
+
+            // Числовой интервал нужен только для вариантов с N.
+            if (_selectedRepeatType == TaskRepeatType.everyNDays ||
+                _selectedRepeatType == TaskRepeatType.everyNWeeks ||
+                _selectedRepeatType == TaskRepeatType.everyNHours) ...[
+              const SizedBox(height: 16),
+              TextField(
+                controller: _repeatIntervalController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Интервал повторения',
+                  hintText: 'Например, 3',
+                  helperText: 'Количество дней, недель или часов',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+
+            const SizedBox(height: 20),
+
+            // Выбор исполнителя.
+            DropdownButtonFormField<String>(
+              initialValue: _selectedOwner,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Исполнитель',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'Кора', child: Text('Кора')),
+                DropdownMenuItem(value: 'Юкич', child: Text('Юкич')),
+                DropdownMenuItem(value: 'Оба', child: Text('Оба')),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+
+                setState(() {
+                  _selectedOwner = value;
+                });
+              },
+            ),
+
+            const SizedBox(height: 20),
+
+            // Подпись палитры.
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Цвет задачи',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            // Палитра цветов.
+            Wrap(
+              spacing: 14,
+              runSpacing: 10,
+              children: _availableColors.map((color) {
+                final bool isSelected = _selectedColor == color;
+
+                return InkWell(
+                  onTap: () {
+                    setState(() {
+                      _selectedColor = color;
+                    });
+                  },
+                  borderRadius: BorderRadius.circular(30),
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isSelected ? Colors.white : Colors.transparent,
+                        width: 3,
+                      ),
+                    ),
+                    child: isSelected
+                        ? const Icon(
+                            Icons.check,
+                            color: Color(0xFF181622),
+                            size: 19,
+                          )
+                        : null,
+                  ),
+                );
+              }).toList(),
+            ),
+
+            const SizedBox(height: 12),
+
+            // Важность задачи.
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Важная задача'),
+              value: _isImportant,
+              controlAffinity: ListTileControlAffinity.leading,
+              onChanged: (value) {
+                setState(() {
+                  _isImportant = value ?? false;
+                });
+              },
+            ),
+          ],
         ),
-        const SizedBox(height: 12),
-
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Важная задача'),
-          value: _isImportant,
-          controlAffinity: ListTileControlAffinity.leading,
-          onChanged: (value) {
-            setState(() {
-              _isImportant = value ?? false;
-            });
-          },
-        ),
-      ],
-    ),
-  ),
-
-
+      ),
       actions: [
         TextButton(
           onPressed: () {
@@ -264,5 +456,4 @@ String _formatTime(TimeOfDay time) {
       ],
     );
   }
-
 }
