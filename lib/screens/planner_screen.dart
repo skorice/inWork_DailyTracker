@@ -3,6 +3,7 @@ import 'shopping_screen.dart';
 import 'movies_screen.dart';
 import 'recepies_screen.dart';
 import 'series_screen.dart';
+import '../widgets/task_form.dart';
 
 // Названия дней и месяцев на русском языке.
 const List<String> _weekdays = [
@@ -239,10 +240,11 @@ List<PlannerTask> _tasksForDay(DateTime date) {
       floatingActionButton: _activeSection == 'План'
           ? FloatingActionButton.extended(
               onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Здесь будет форма создания задачи'),
-                  ),
+                showDialog(
+                  context: context,
+                  builder: (context) {
+                    return const TaskForm();
+                  },
                 );
               },
               icon: const Icon(Icons.add),
