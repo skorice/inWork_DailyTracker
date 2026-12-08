@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/task_repeat_type.dart';
+import '../models/planner_task.dart';
 
 class TaskForm extends StatefulWidget {
   const TaskForm({super.key});
@@ -28,6 +29,7 @@ class _TaskFormState extends State<TaskForm> {
   String _selectedOwner = 'Оба';
   Color _selectedColor = const Color(0xFFB8ACFF);
   bool _isImportant = false;
+  String? _validationMessage;
 
   // Настройки повторения.
   TaskRepeatType _selectedRepeatType = TaskRepeatType.none;
@@ -174,6 +176,62 @@ class _TaskFormState extends State<TaskForm> {
 
     return '$hour:$minute';
   }
+
+  void _createTask() {
+  // Получаем название без пробелов по краям.
+  final title = _titleController.text.trim();
+
+  // Проверяем, что название заполнено.
+  if (title.isEmpty) {
+    setState(() {
+      _validationMessage = 'Введите название задачи';
+    });
+    return;
+  }
+
+  // Проверяем необходимость числового интервала.
+  final bool needsInterval =
+      _selectedRepeatType == TaskRepeatType.everyNDays ||
+      _selectedRepeatType == TaskRepeatType.everyNWeeks ||
+      _selectedRepeatType == TaskRepeatType.everyNHours;
+
+  final int repeatInterval = needsInterval
+      ? int.tryParse(_repeatIntervalController.text.trim()) ?? 0
+      : 1;
+
+  if (needsInterval && repeatInterval <= 0) {
+    setState(() {
+      _validationMessage = 'Интервал должен быть больше нуля';
+    });
+    return;
+  }
+
+  // Проверяем время напоминания.
+  if (_notificationEnabled &&
+      !_effectiveReminderAt.isBefore(_taskDateTime)) {
+    setState(() {
+      _validationMessage = 'Напоминание должно быть раньше задачи';
+    });
+    return;
+  }
+
+  // Создаём объект задачи.
+  final newTask = PlannerTask(
+    dateTime: _taskDateTime,
+    title: title,
+    description: _descriptionController.text.trim(),
+    owner: _selectedOwner,
+    color: _selectedColor,
+    isImportant: _isImportant,
+    notificationEnabled: _notificationEnabled,
+    reminderAt: _notificationEnabled ? _effectiveReminderAt : null,
+    repeatType: _selectedRepeatType,
+    repeatInterval: repeatInterval,
+  );
+
+  // Передаём созданную задачу обратно в ежедневник.
+  Navigator.of(context).pop(newTask);
+}
 
   @override
   Widget build(BuildContext context) {
@@ -443,6 +501,20 @@ class _TaskFormState extends State<TaskForm> {
                 });
               },
             ),
+            if (_validationMessage != null) ...[
+              const SizedBox(height: 10),
+
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  _validationMessage!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -452,6 +524,12 @@ class _TaskFormState extends State<TaskForm> {
             Navigator.of(context).pop();
           },
           child: const Text('Закрыть'),
+        ),
+
+        FilledButton.icon(
+          onPressed: _createTask,
+          icon: const Icon(Icons.add),
+          label: const Text('Создать'),
         ),
       ],
     );
