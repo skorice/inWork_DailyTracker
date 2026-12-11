@@ -4,7 +4,9 @@ import '../models/task_repeat_type.dart';
 import '../models/planner_task.dart';
 
 class TaskForm extends StatefulWidget {
-  const TaskForm({super.key});
+  const TaskForm({super.key, this.initialTask});
+
+  final PlannerTask? initialTask;
 
   @override
   State<TaskForm> createState() => _TaskFormState();
@@ -33,6 +35,32 @@ class _TaskFormState extends State<TaskForm> {
 
   // Настройки повторения.
   TaskRepeatType _selectedRepeatType = TaskRepeatType.none;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final task = widget.initialTask;
+    if (task == null) return;
+
+    _titleController.text = task.title;
+    _descriptionController.text = task.description;
+    _repeatIntervalController.text = task.repeatInterval.toString();
+
+    _selectedDate = DateTime(
+      task.dateTime.year,
+      task.dateTime.month,
+      task.dateTime.day,
+    );
+    _selectedTime = TimeOfDay.fromDateTime(task.dateTime);
+
+    _notificationEnabled = task.notificationEnabled;
+    _reminderAt = task.reminderAt;
+    _selectedOwner = task.owner;
+    _selectedColor = task.color;
+    _isImportant = task.isImportant;
+    _selectedRepeatType = task.repeatType;
+  }
 
   // Доступные цвета задач.
   static const List<Color> _availableColors = [
@@ -177,7 +205,7 @@ class _TaskFormState extends State<TaskForm> {
     return '$hour:$minute';
   }
 
-  void _createTask() {
+  void _saveTask() {
   // Получаем название без пробелов по краям.
   final title = _titleController.text.trim();
 
@@ -217,6 +245,8 @@ class _TaskFormState extends State<TaskForm> {
 
   // Создаём объект задачи.
   final newTask = PlannerTask(
+    id: widget.initialTask?.id,
+    isCompleted: widget.initialTask?.isCompleted ?? false,
     dateTime: _taskDateTime,
     title: title,
     description: _descriptionController.text.trim(),
@@ -236,7 +266,9 @@ class _TaskFormState extends State<TaskForm> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Новая задача'),
+      title: Text(
+        widget.initialTask == null ? 'Новая задача' : 'Редактировать задачу',
+      ),
       scrollable: true,
       content: SizedBox(
         width: 400,
@@ -527,9 +559,9 @@ class _TaskFormState extends State<TaskForm> {
         ),
 
         FilledButton.icon(
-          onPressed: _createTask,
+          onPressed: _saveTask,
           icon: const Icon(Icons.add),
-          label: const Text('Создать'),
+          label: Text(widget.initialTask == null ? 'Создать' : 'Сохранить'),
         ),
       ],
     );
