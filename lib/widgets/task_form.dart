@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/task_repeat_type.dart';
 import '../models/planner_task.dart';
+import '../services/task_recurrence.dart';
 
 class TaskForm extends StatefulWidget {
   const TaskForm({super.key, this.initialTask});
@@ -47,15 +48,19 @@ class _TaskFormState extends State<TaskForm> {
     _descriptionController.text = task.description;
     _repeatIntervalController.text = task.repeatInterval.toString();
 
+    // При редактировании повторяющейся задачи используем дату
+    // конкретного экземпляра, открытого в календаре.
+    final initialDateTime = task.scheduledDateTime;
+
     _selectedDate = DateTime(
-      task.dateTime.year,
-      task.dateTime.month,
-      task.dateTime.day,
+      initialDateTime.year,
+      initialDateTime.month,
+      initialDateTime.day,
     );
-    _selectedTime = TimeOfDay.fromDateTime(task.dateTime);
+    _selectedTime = TimeOfDay.fromDateTime(initialDateTime);
 
     _notificationEnabled = task.notificationEnabled;
-    _reminderAt = task.reminderAt;
+    _reminderAt = task.scheduledReminderAt;
     _selectedOwner = task.owner;
     _selectedColor = task.color;
     _isImportant = task.isImportant;
@@ -97,6 +102,30 @@ class _TaskFormState extends State<TaskForm> {
     super.dispose();
   }
 
+  // Меняем дату или время задачи и сдвигаем напоминание
+  // на такую же величину, чтобы оно осталось привязано к задаче.
+  void _updateTaskDateTime(DateTime newDateTime) {
+    final previousDateTime = _taskDateTime;
+
+    setState(() {
+      if (_reminderAt != null) {
+        _reminderAt = TaskRecurrence.shiftDateTime(
+          base: _reminderAt!,
+          from: previousDateTime,
+          to: newDateTime,
+          repeatType: _selectedRepeatType,
+        );
+      }
+
+      _selectedDate = DateTime(
+        newDateTime.year,
+        newDateTime.month,
+        newDateTime.day,
+      );
+      _selectedTime = TimeOfDay.fromDateTime(newDateTime);
+    });
+  }
+
   // Выбор даты задачи.
   Future<void> _selectDate() async {
     final DateTime? pickedDate = await showDatePicker(
@@ -108,9 +137,15 @@ class _TaskFormState extends State<TaskForm> {
 
     if (!mounted || pickedDate == null) return;
 
-    setState(() {
-      _selectedDate = pickedDate;
-    });
+    _updateTaskDateTime(
+      DateTime(
+        pickedDate.year,
+        pickedDate.month,
+        pickedDate.day,
+        _selectedTime.hour,
+        _selectedTime.minute,
+      ),
+    );
   }
 
   // Выбор времени задачи в 24-часовом формате.
@@ -130,9 +165,15 @@ class _TaskFormState extends State<TaskForm> {
 
     if (!mounted || pickedTime == null) return;
 
-    setState(() {
-      _selectedTime = pickedTime;
-    });
+    _updateTaskDateTime(
+      DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        pickedTime.hour,
+        pickedTime.minute,
+      ),
+    );
   }
 
   // Выбор даты напоминания.
@@ -206,62 +247,61 @@ class _TaskFormState extends State<TaskForm> {
   }
 
   void _saveTask() {
-  // Получаем название без пробелов по краям.
-  final title = _titleController.text.trim();
+    final title = _titleController.text.trim();
 
-  // Проверяем, что название заполнено.
-  if (title.isEmpty) {
-    setState(() {
-      _validationMessage = 'Введите название задачи';
-    });
-    return;
+    if (title.isEmpty) {
+      setState(() {
+        _validationMessage = 'Введите название задачи';
+      });
+      return;
+    }
+
+    final bool needsInterval =
+        _selectedRepeatType == TaskRepeatType.everyNDays ||
+        _selectedRepeatType == TaskRepeatType.everyNWeeks ||
+        _selectedRepeatType == TaskRepeatType.everyNHours;
+
+    final int repeatInterval = needsInterval
+        ? int.tryParse(_repeatIntervalController.text.trim()) ?? 0
+        : 1;
+
+    if (needsInterval && repeatInterval <= 0) {
+      setState(() {
+        _validationMessage = 'Интервал должен быть больше нуля';
+      });
+      return;
+    }
+
+    if (_notificationEnabled &&
+        !_effectiveReminderAt.isBefore(_taskDateTime)) {
+      setState(() {
+        _validationMessage = 'Напоминание должно быть раньше задачи';
+      });
+      return;
+    }
+
+    final newTask = PlannerTask(
+      id: widget.initialTask?.id,
+      isCompleted: widget.initialTask?.isCompleted ?? false,
+      dateTime: _taskDateTime,
+      title: title,
+      description: _descriptionController.text.trim(),
+      owner: _selectedOwner,
+      color: _selectedColor,
+      isImportant: _isImportant,
+      notificationEnabled: _notificationEnabled,
+      reminderAt: _notificationEnabled ? _effectiveReminderAt : null,
+      repeatType: _selectedRepeatType,
+      repeatInterval: repeatInterval,
+      completedOccurrences:
+          widget.initialTask?.completedOccurrences ?? const [],
+      skippedOccurrences:
+          widget.initialTask?.skippedOccurrences ?? const [],
+      recurrenceEndDate: widget.initialTask?.recurrenceEndDate,
+    );
+
+    Navigator.of(context).pop(newTask);
   }
-
-  // Проверяем необходимость числового интервала.
-  final bool needsInterval =
-      _selectedRepeatType == TaskRepeatType.everyNDays ||
-      _selectedRepeatType == TaskRepeatType.everyNWeeks ||
-      _selectedRepeatType == TaskRepeatType.everyNHours;
-
-  final int repeatInterval = needsInterval
-      ? int.tryParse(_repeatIntervalController.text.trim()) ?? 0
-      : 1;
-
-  if (needsInterval && repeatInterval <= 0) {
-    setState(() {
-      _validationMessage = 'Интервал должен быть больше нуля';
-    });
-    return;
-  }
-
-  // Проверяем время напоминания.
-  if (_notificationEnabled &&
-      !_effectiveReminderAt.isBefore(_taskDateTime)) {
-    setState(() {
-      _validationMessage = 'Напоминание должно быть раньше задачи';
-    });
-    return;
-  }
-
-  // Создаём объект задачи.
-  final newTask = PlannerTask(
-    id: widget.initialTask?.id,
-    isCompleted: widget.initialTask?.isCompleted ?? false,
-    dateTime: _taskDateTime,
-    title: title,
-    description: _descriptionController.text.trim(),
-    owner: _selectedOwner,
-    color: _selectedColor,
-    isImportant: _isImportant,
-    notificationEnabled: _notificationEnabled,
-    reminderAt: _notificationEnabled ? _effectiveReminderAt : null,
-    repeatType: _selectedRepeatType,
-    repeatInterval: repeatInterval,
-  );
-
-  // Передаём созданную задачу обратно в ежедневник.
-  Navigator.of(context).pop(newTask);
-}
 
   @override
   Widget build(BuildContext context) {

@@ -33,10 +33,7 @@ class DefaultFirebaseOptions {
           'you can reconfigure this by running the FlutterFire CLI again.',
         );
       case TargetPlatform.windows:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for windows - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return windows;
       case TargetPlatform.linux:
         throw UnsupportedError(
           'DefaultFirebaseOptions have not been configured for linux - '
@@ -63,6 +60,15 @@ class DefaultFirebaseOptions {
     appId: '1:1046278264923:android:c294e26fa02a9abe2d077e',
     messagingSenderId: '1046278264923',
     projectId: 'dailytracker-k-y',
+    storageBucket: 'dailytracker-k-y.firebasestorage.app',
+  );
+
+  static const FirebaseOptions windows = FirebaseOptions(
+    apiKey: 'AIzaSyD5AerDIngZl2Dvdp-bMnfyivFmVDNf9rc',
+    appId: '1:1046278264923:web:c13477da0586cbc32d077e',
+    messagingSenderId: '1046278264923',
+    projectId: 'dailytracker-k-y',
+    authDomain: 'dailytracker-k-y.firebaseapp.com',
     storageBucket: 'dailytracker-k-y.firebasestorage.app',
   );
 }

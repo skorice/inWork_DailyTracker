@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/planner_task.dart';
 import '../models/task_repeat_type.dart';
 import '../services/task_service.dart';
+import '../services/task_recurrence.dart';
+import '../services/notification_service.dart';
 import '../widgets/task_form.dart';
 import 'movies_screen.dart';
 import 'recepies_screen.dart';
@@ -48,6 +51,11 @@ enum TaskAssignee {
   both,
 }
 
+enum _SeriesAction {
+  onlyThis,
+  thisAndFollowing,
+}
+
 
 class PlannerScreen extends StatefulWidget {
   const PlannerScreen({super.key});
@@ -71,9 +79,16 @@ class _PlannerScreenState extends State<PlannerScreen> {
   // Какое представление выбрано на узком экране.
   PlannerMobileView _mobileView = PlannerMobileView.today;
 
+  // Понедельник выбранной недели. По умолчанию открывается текущая неделя.
+  late DateTime _selectedWeekStart;
+  bool _existingNotificationPermissionChecked = false;
+  bool _notificationPermissionSetupInProgress = false;
+
   @override
   void initState() {
     super.initState();
+
+    _selectedWeekStart = _startOfWeek(DateTime.now());
 
     _tasksSubscription = _taskService.watchTasks().listen(
       (tasks) {
@@ -84,6 +99,9 @@ class _PlannerScreenState extends State<PlannerScreen> {
           _isLoadingTasks = false;
           _tasksError = null;
         });
+
+        unawaited(_syncLocalNotifications(tasks));
+        _ensureNotificationPermissionsForExistingTasks(tasks);
       },
       onError: (Object error) {
         if (!mounted) return;
@@ -94,6 +112,97 @@ class _PlannerScreenState extends State<PlannerScreen> {
         });
       },
     );
+  }
+
+Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
+  debugPrint('[NOTIFY] Синхронизация запущена');
+
+  final user = FirebaseAuth.instance.currentUser;
+
+  debugPrint('[NOTIFY] Firebase UID: ${user?.uid ?? "NULL"}');
+  debugPrint('[NOTIFY] Загружено задач: ${tasks.length}');
+
+  if (!NotificationService.instance.isSupported) {
+    debugPrint('[NOTIFY] Платформа не поддерживается');
+    return;
+  }
+
+  if (user == null) {
+    debugPrint('[NOTIFY] Пользователь не авторизован');
+    return;
+  }
+
+  try {
+    await NotificationService.instance.syncTasks(
+      tasks,
+      userId: user.uid,
+    );
+
+    debugPrint('[NOTIFY] Синхронизация завершена');
+  } catch (error, stack) {
+    debugPrint('[NOTIFY] ОШИБКА: $error');
+    debugPrintStack(stackTrace: stack);
+  }
+}
+
+  // Если в Firestore уже есть задачи с напоминаниями, запрашиваем
+  // системные разрешения. Пользователь определяется по Firebase Auth,
+  // поэтому отдельного диалога выбора Коры/Юкича нет.
+  void _ensureNotificationPermissionsForExistingTasks(
+    List<PlannerTask> tasks,
+  ) {
+    if (!NotificationService.instance.isSupported ||
+        _existingNotificationPermissionChecked ||
+        _notificationPermissionSetupInProgress ||
+        !tasks.any((task) => task.notificationEnabled)) {
+      return;
+    }
+
+    if (FirebaseAuth.instance.currentUser == null) return;
+
+    _existingNotificationPermissionChecked = true;
+    _notificationPermissionSetupInProgress = true;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final result = await _prepareNotificationSettings();
+        if (result?.notificationsGranted == true && mounted) {
+          await _syncLocalNotifications(_tasks);
+        }
+      } catch (error) {
+        debugPrint('Не удалось настроить разрешения уведомлений: $error');
+      } finally {
+        _notificationPermissionSetupInProgress = false;
+      }
+    });
+  }
+
+  // Запрашиваем только системные разрешения Android.
+  // Пользователь автоматически определяется через Firebase Auth.
+  Future<NotificationPermissionResult?> _prepareNotificationSettings() async {
+    if (!NotificationService.instance.isSupported) return null;
+    if (FirebaseAuth.instance.currentUser == null) return null;
+
+    return NotificationService.instance.requestPermissions();
+  }
+
+  String _notificationPermissionMessage(
+    NotificationPermissionResult? result,
+  ) {
+    if (!NotificationService.instance.isSupported) {
+      return 'Задача сохранена. Веб-версия не показывает уведомления, они будут приходить на поддерживаемых устройствах.';
+    }
+    if (result == null) {
+      return 'Задача сохранена, но настройка уведомлений не завершена.';
+    }
+    if (!result.notificationsGranted) {
+      return 'Задача сохранена, но разрешение на уведомления не выдано.';
+    }
+    if (result.isAndroid && !result.exactTimingGranted) {
+      return 'Задача сохранена. Напоминание может прийти с небольшой задержкой, '
+          'так как точное время не разрешено Android.';
+    }
+    return 'Задача сохранена';
   }
 
   @override
@@ -118,19 +227,148 @@ class _PlannerScreenState extends State<PlannerScreen> {
     return DateTime(now.year, now.month, now.day);
   }
 
-  // Начало текущей недели - понедельник.
-  DateTime get _weekStart {
-    return _today.subtract(
-      Duration(days: _today.weekday - 1),
+  // Начало выбранной недели - понедельник.
+  DateTime get _weekStart => _selectedWeekStart;
+
+  DateTime _startOfWeek(DateTime date) {
+    final normalized = DateTime(date.year, date.month, date.day);
+    return normalized.subtract(Duration(days: normalized.weekday - 1));
+  }
+
+  // Переключение на соседнюю неделю.
+  void _changeWeek(int offset) {
+    setState(() {
+      _selectedWeekStart = _selectedWeekStart.add(
+        Duration(days: 7 * offset),
+      );
+    });
+  }
+
+  // Возврат к неделе, в которую входит сегодняшний день.
+  void _goToCurrentWeek() {
+    setState(() {
+      _selectedWeekStart = _startOfWeek(_today);
+    });
+  }
+
+  bool _isToday(DateTime date) {
+    return date.year == _today.year &&
+        date.month == _today.month &&
+        date.day == _today.day;
+  }
+
+  String _formatWeekRange(DateTime start) {
+    final end = start.add(const Duration(days: 6));
+    return '${_formatDate(start)} ${start.year} - '
+        '${_formatDate(end)} ${end.year}';
+  }
+
+  // Панель перехода между неделями.
+  Widget _buildWeekNavigation({required bool compact}) {
+    if (compact) {
+      return Row(
+        children: [
+          IconButton(
+            tooltip: 'Предыдущая неделя',
+            onPressed: () => _changeWeek(-1),
+            icon: const Icon(Icons.chevron_left_rounded),
+          ),
+          Expanded(
+            child: Text(
+              _formatWeekRange(_weekStart),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Color(0xFFD6D6E0),
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Следующая неделя',
+            onPressed: () => _changeWeek(1),
+            icon: const Icon(Icons.chevron_right_rounded),
+          ),
+          IconButton(
+            tooltip: 'Перейти к текущей неделе',
+            onPressed: _goToCurrentWeek,
+            icon: const Icon(Icons.today_rounded),
+          ),
+        ],
+      );
+    }
+
+    return Row(
+      children: [
+        const Text(
+          'План недели',
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const Spacer(),
+        IconButton(
+          tooltip: 'Предыдущая неделя',
+          onPressed: () => _changeWeek(-1),
+          icon: const Icon(Icons.chevron_left_rounded),
+        ),
+        Text(
+          _formatWeekRange(_weekStart),
+          style: const TextStyle(
+            color: Color(0xFF9B9BAA),
+            fontSize: 13,
+          ),
+        ),
+        IconButton(
+          tooltip: 'Следующая неделя',
+          onPressed: () => _changeWeek(1),
+          icon: const Icon(Icons.chevron_right_rounded),
+        ),
+        const SizedBox(width: 8),
+        TextButton.icon(
+          onPressed: _goToCurrentWeek,
+          icon: const Icon(Icons.today_rounded, size: 18),
+          label: const Text('Сегодня'),
+        ),
+      ],
     );
   }
-  // Возвращаем задачи из Firestore для конкретного дня недели.
+  // Получаем обычные задачи и виртуальные экземпляры повторяющихся задач.
   List<PlannerTask> _tasksForDay(DateTime date) {
-    return _tasks.where((task) {
-      return task.dateTime.year == date.year &&
-          task.dateTime.month == date.month &&
-          task.dateTime.day == date.day;
-    }).toList();
+    return TaskRecurrence.occurrencesForDay(_tasks, date);
+  }
+
+  // Спрашиваем, к какой части серии применить действие.
+  Future<_SeriesAction?> _askSeriesAction({
+    required String title,
+    required String message,
+    required String onlyThisLabel,
+    required String followingLabel,
+  }) {
+    return showDialog<_SeriesAction>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Отмена'),
+          ),
+          OutlinedButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(_SeriesAction.onlyThis),
+            child: Text(onlyThisLabel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext)
+                .pop(_SeriesAction.thisAndFollowing),
+            child: Text(followingLabel),
+          ),
+        ],
+      ),
+    );
   }
 
   // Открываем подробную информацию о выбранной задаче.
@@ -138,9 +376,9 @@ class _PlannerScreenState extends State<PlannerScreen> {
     final action = await showDialog<String>(
       context: context,
       builder: (dialogContext) {
-        final reminderText = task.notificationEnabled && task.reminderAt != null
-            ? '${_formatFullDate(task.reminderAt!)} в '
-                '${_formatTime(task.reminderAt!)}'
+        final reminderAt = task.scheduledReminderAt;
+        final reminderText = task.notificationEnabled && reminderAt != null
+            ? '${_formatFullDate(reminderAt)} в ${_formatTime(reminderAt)}'
             : task.notificationEnabled
                 ? 'Включено'
                 : 'Выключено';
@@ -188,12 +426,12 @@ class _PlannerScreenState extends State<PlannerScreen> {
                   _detailRow(
                     icon: Icons.calendar_today_outlined,
                     label: 'Дата',
-                    value: _formatFullDate(task.dateTime),
+                    value: _formatFullDate(task.scheduledDateTime),
                   ),
                   _detailRow(
                     icon: Icons.access_time_rounded,
                     label: 'Время',
-                    value: _formatTime(task.dateTime),
+                    value: _formatTime(task.scheduledDateTime),
                   ),
                   _detailRow(
                     icon: Icons.person_outline_rounded,
@@ -282,7 +520,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
     }
   }
 
-  // Меняем статус выполнения и сохраняем его в Firestore.
+  // Меняем статус конкретного экземпляра, а не всей серии.
   Future<void> _toggleTaskCompleted(PlannerTask task) async {
     final taskId = task.id;
 
@@ -298,7 +536,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
     final completed = !task.isCompleted;
 
     try {
-      await _taskService.setCompleted(taskId, completed);
+      await _taskService.setOccurrenceCompleted(task, completed);
 
       if (!mounted) return;
 
@@ -318,7 +556,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
     }
   }
 
-  // Удаляем задачу только после дополнительного подтверждения.
+  // Удаляет обычную задачу или выбранную часть повторяющейся серии.
   Future<void> _deleteTask(PlannerTask task) async {
     final taskId = task.id;
 
@@ -331,53 +569,78 @@ class _PlannerScreenState extends State<PlannerScreen> {
       return;
     }
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Удалить задачу?'),
-          content: Text(
-            'Задача «${task.title}» будет удалена без возможности восстановления.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Отмена'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.redAccent,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Удалить'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (!mounted || confirmed != true) return;
-
     try {
-      await _taskService.deleteTask(taskId);
+      if (task.repeatType != TaskRepeatType.none) {
+        final scope = await _askSeriesAction(
+          title: 'Удалить повторяющуюся задачу?',
+          message: 'Удалить только это появление или всю серию начиная с этого дня? Прошедшие повторения сохранятся.',
+          onlyThisLabel: 'Только это повторение',
+          followingLabel: 'Удалить с этого дня',
+        );
+
+        if (!mounted || scope == null) return;
+
+        if (scope == _SeriesAction.onlyThis) {
+          await _taskService.skipOccurrence(task);
+        } else {
+          await _taskService.deleteFromOccurrence(task);
+        }
+      } else {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Удалить задачу?'),
+            content: Text(
+              'Задача «${task.title}» будет удалена без возможности восстановления.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Отмена'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.redAccent,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('Удалить'),
+              ),
+            ],
+          ),
+        );
+
+        if (!mounted || confirmed != true) return;
+        await _taskService.deleteTask(taskId);
+      }
 
       if (!mounted) return;
-
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Задача удалена')),
       );
     } catch (error) {
       if (!mounted) return;
-
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Ошибка удаления: $error')),
       );
     }
   }
 
-  // Открываем форму с заполненными данными и обновляем тот же документ.
+  // Редактирует обычную задачу или выбранную часть повторяющейся серии.
   Future<void> _editTask(PlannerTask task) async {
+    _SeriesAction? scope;
+
+    if (task.repeatType != TaskRepeatType.none) {
+      scope = await _askSeriesAction(
+        title: 'Изменить повторяющуюся задачу?',
+        message: 'Изменить только это появление или продолжить с этого дня для всех следующих повторений?',
+        onlyThisLabel: 'Только это повторение',
+        followingLabel: 'Изменить с этого дня',
+      );
+
+      if (!mounted || scope == null) return;
+    }
+
     final updatedTask = await showDialog<PlannerTask>(
       context: context,
       builder: (dialogContext) => TaskForm(initialTask: task),
@@ -386,16 +649,39 @@ class _PlannerScreenState extends State<PlannerScreen> {
     if (!mounted || updatedTask == null) return;
 
     try {
-      await _taskService.updateTask(updatedTask);
+      NotificationPermissionResult? permissionResult;
+      if (updatedTask.notificationEnabled) {
+        permissionResult = await _prepareNotificationSettings();
+      }
+
+      if (task.repeatType == TaskRepeatType.none) {
+        await _taskService.updateTask(updatedTask);
+      } else if (scope == _SeriesAction.onlyThis) {
+        await _taskService.replaceOccurrenceWithOneOff(task, updatedTask);
+      } else {
+        await _taskService.splitSeriesFromOccurrence(task, updatedTask);
+      }
 
       if (!mounted) return;
-
+      final message = !NotificationService.instance.isSupported
+          ? 'Изменения сохранены. Веб-версия не показывает уведомления.'
+          : updatedTask.notificationEnabled && permissionResult == null
+          ? 'Задача обновлена, но настройка уведомлений не завершена.'
+          : updatedTask.notificationEnabled &&
+                  permissionResult != null &&
+                  !permissionResult.notificationsGranted
+              ? 'Задача обновлена, но разрешение на уведомления не выдано.'
+              : updatedTask.notificationEnabled &&
+                      permissionResult != null &&
+                      permissionResult.isAndroid &&
+                      !permissionResult.exactTimingGranted
+                  ? 'Задача обновлена. Напоминание может прийти с задержкой.'
+                  : 'Задача обновлена';
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Задача обновлена')),
+        SnackBar(content: Text(message)),
       );
     } catch (error) {
       if (!mounted) return;
-
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Ошибка обновления: $error')),
       );
@@ -514,14 +800,20 @@ class _PlannerScreenState extends State<PlannerScreen> {
                 if (!mounted || newTask == null) return;
 
                 try {
+                  NotificationPermissionResult? permissionResult;
+                  if (newTask.notificationEnabled) {
+                    permissionResult = await _prepareNotificationSettings();
+                  }
+
                   await _taskService.addTask(newTask);
 
                   if (!mounted) return;
 
+                  final message = newTask.notificationEnabled
+                      ? _notificationPermissionMessage(permissionResult)
+                      : 'Задача сохранена';
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Задача сохранена'),
-                    ),
+                    SnackBar(content: Text(message)),
                   );
                 } catch (error) {
                   if (!mounted) return;
@@ -718,31 +1010,11 @@ class _PlannerScreenState extends State<PlannerScreen> {
   // Недельный календарь для широкого экрана.
   Widget _buildDesktopWeek() {
     final DateTime start = _weekStart;
-    final DateTime end = start.add(const Duration(days: 6));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'План недели',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            Text(
-              '${_formatDate(start)} - ${_formatDate(end)}',
-              style: const TextStyle(
-                color: Color(0xFF9B9BAA),
-                fontSize: 13,
-              ),
-            ),
-          ],
-        ),
+        _buildWeekNavigation(compact: false),
 
         const SizedBox(height: 16),
 
@@ -760,7 +1032,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                   child: _DayColumn(
                     date: date,
                     tasks: _tasksForDay(date),
-                    isToday: index == _today.weekday - 1,
+                    isToday: _isToday(date),
                     onTaskTap: _showTaskDetails,
                     onTaskCompletedChange: _toggleTaskCompleted,
                   ),
@@ -805,6 +1077,11 @@ class _PlannerScreenState extends State<PlannerScreen> {
             ),
           ],
         ),
+
+        if (_mobileView == PlannerMobileView.week) ...[
+          const SizedBox(height: 10),
+          _buildWeekNavigation(compact: true),
+        ],
 
         const SizedBox(height: 20),
 
@@ -928,7 +1205,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
         return _MobileDayCard(
           date: date,
           tasks: _tasksForDay(date),
-          isToday: index == _today.weekday - 1,
+          isToday: _isToday(date),
           onTaskTap: _showTaskDetails,
           onTaskCompletedChange: _toggleTaskCompleted,
         );
@@ -1267,7 +1544,7 @@ class _TaskCard extends StatelessWidget {
                             children: [
                               Expanded(
                                 child: Text(
-                                  _formatTime(task.dateTime),
+                                  _formatTime(task.scheduledDateTime),
                                   style: TextStyle(
                                     color: task.color,
                                     fontSize: compact ? 13 : 12,

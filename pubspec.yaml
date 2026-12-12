@@ -37,6 +37,10 @@ dependencies:
   firebase_core: ^5.2.0
   cloud_firestore: ^7.2.0
   firebase_auth: ^7.1.0
+  flutter_local_notifications: ^23.0.4
+  flutter_timezone: ^5.1.1
+  timezone: ^0.11.2
+  shared_preferences: ^2.5.6
 
 dev_dependencies:
   flutter_test:
@@ -90,3 +94,9 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+msix_config:
+  display_name: DailyTracker
+  publisher_display_name: DailyTracker
+  identity_name: com.example.dailytracker
+  msix_version: 1.0.0.0
+  capabilities: internetClient

@@ -1,0 +1,10 @@
+Добавить в lib/main.dart импорт:
+
+import 'services/notification_service.dart';
+
+Затем внутри main(), ПОСЛЕ Firebase.initializeApp(...) и ДО runApp(...):
+
+await NotificationService.instance.initialize();
+
+Полный файл main.dart не включён в архив, чтобы не перезаписывать текущую тему,
+MaterialApp и существующие настройки DailyTracker.
