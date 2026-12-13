@@ -63,7 +63,6 @@ class NotificationService {
   final SharedPreferencesAsync _preferences = SharedPreferencesAsync();
 
   bool _initialized = false;
-  bool _exactAlarmAllowed = false;
   Future<void> _syncQueue = Future<void>.value();
 
   bool get isSupported {
@@ -74,39 +73,39 @@ class NotificationService {
   }
 
   Future<void> initialize() async {
-    if (_initialized || !isSupported) return;
+  if (_initialized || !isSupported) return;
 
-    tzdata.initializeTimeZones();
+  tzdata.initializeTimeZones();
 
-    final localTimeZone = await FlutterTimezone.getLocalTimezone();
-    tz.setLocalLocation(tz.getLocation(localTimeZone.identifier));
+  final localTimeZone = await FlutterTimezone.getLocalTimezone();
+  tz.setLocalLocation(tz.getLocation(localTimeZone.identifier));
 
-    final isAndroid = defaultTargetPlatform == TargetPlatform.android;
-    final isWindows = defaultTargetPlatform == TargetPlatform.windows;
+  final isAndroid = defaultTargetPlatform == TargetPlatform.android;
+  final isWindows = defaultTargetPlatform == TargetPlatform.windows;
 
-    final settings = InitializationSettings(
-      android: isAndroid
-          ? const AndroidInitializationSettings('ic_stat_notification')
-          : null,
-      windows: isWindows
-          ? WindowsInitializationSettings(
-              appName: 'DailyTracker',
-              appUserModelId: _windowsAppUserModelId,
-              guid: _windowsGuid,
-            )
-          : null,
-    );
+  final settings = InitializationSettings(
+    android: isAndroid
+        ? const AndroidInitializationSettings('ic_stat_notification')
+        : null,
+    windows: isWindows
+        ? WindowsInitializationSettings(
+            appName: 'DailyTracker',
+            appUserModelId: _windowsAppUserModelId,
+            guid: _windowsGuid,
+          )
+        : null,
+  );
 
-    await _plugin.initialize(
-      settings: settings,
-      onDidReceiveNotificationResponse: (response) {
-        debugPrint('Нажато уведомление DailyTracker: ${response.payload}');
-      },
-    );
+  await _plugin.initialize(
+    settings: settings,
+    onDidReceiveNotificationResponse: (response) {
+      debugPrint('Нажато уведомление DailyTracker: ${response.payload}');
+    },
+  );
 
-    _initialized = true;
-  }
+  _initialized = true;
 
+}
   String? _ownerForFirebaseUser(String userId) {
     return _firebaseUidToOwner[userId];
   }
@@ -143,31 +142,14 @@ class NotificationService {
       );
     }
 
+    // Запрашиваем только обычное разрешение на показ уведомлений.
+    // Специальный доступ к точным будильникам приложению не требуется.
     final notificationsGranted =
         await android.requestNotificationsPermission() ?? false;
 
-    if (!notificationsGranted) {
-      return const NotificationPermissionResult(
-        notificationsGranted: false,
-        exactTimingGranted: false,
-        isAndroid: true,
-      );
-    }
-
-    var exactAllowed =
-        await android.canScheduleExactNotifications() ?? false;
-
-    if (!exactAllowed) {
-      await android.requestExactAlarmsPermission();
-      exactAllowed =
-          await android.canScheduleExactNotifications() ?? false;
-    }
-
-    _exactAlarmAllowed = exactAllowed;
-
     return NotificationPermissionResult(
-      notificationsGranted: true,
-      exactTimingGranted: exactAllowed,
+      notificationsGranted: notificationsGranted,
+      exactTimingGranted: false,
       isAndroid: true,
     );
   }
@@ -223,6 +205,14 @@ debugPrint('[NOTIFY] Владелец=${owner ?? "НЕ НАЙДЕН"}');
     }).toList();
 
     final now = DateTime.now();
+    debugPrint(
+      '[NOTIFY] Локальное время: ${now.toIso8601String()}, '
+      'часовой пояс: ${tz.local.name}',
+    );
+    debugPrint(
+      '[NOTIFY] Всего задач=${tasks.length}, '
+      'задач владельца=${relevantTasks.length}',
+    );
     final horizonEnd = now.add(const Duration(days: _scheduleHorizonDays));
     final firstDay = DateTime(now.year, now.month, now.day);
     final lastDay = DateTime(
@@ -283,8 +273,6 @@ debugPrint('[NOTIFY] Владелец=${owner ?? "НЕ НАЙДЕН"}');
     var notificationsAllowed = true;
     if (android != null) {
       notificationsAllowed = await android.areNotificationsEnabled() ?? false;
-      _exactAlarmAllowed =
-          await android.canScheduleExactNotifications() ?? false;
     }
 
     final newSchedules = <int, _ReminderToSchedule>{
@@ -293,7 +281,10 @@ debugPrint('[NOTIFY] Владелец=${owner ?? "НЕ НАЙДЕН"}');
 
     await _cancelRemovedFutureNotifications(newSchedules);
 
-    if (!notificationsAllowed) return;
+    if (!notificationsAllowed) {
+      debugPrint('[NOTIFY] ОСТАНОВКА: Android запретил показ уведомлений.');
+      return;
+    }
 
     final oldEntries = await _readStoredSchedules();
     final oldTimesById = <int, int>{
@@ -301,26 +292,78 @@ debugPrint('[NOTIFY] Владелец=${owner ?? "НЕ НАЙДЕН"}');
     };
     final details = _notificationDetails();
 
-    for (final reminder in limitedReminders) {
-      // Не пересоздаём уже запланированное уведомление, если время не менялось.
-      final oldTime = oldTimesById[reminder.id];
-      if (oldTime == reminder.reminderAt.millisecondsSinceEpoch) continue;
-
-      await _plugin.zonedSchedule(
-        id: reminder.id,
-        title: reminder.task.title,
-        body: _notificationBody(reminder.task),
-        scheduledDate: tz.TZDateTime.from(reminder.reminderAt, tz.local),
-        notificationDetails: details,
-        androidScheduleMode: _exactAlarmAllowed
-            ? AndroidScheduleMode.exactAllowWhileIdle
-            : AndroidScheduleMode.inexactAllowWhileIdle,
-        payload: '${reminder.task.id}|'
-            '${reminder.task.scheduledDateTime.toIso8601String()}',
+    // Сверяем локальную запись с реальным списком Android pending-запросов.
+    // SharedPreferences сами по себе не доказывают, что Android сохранил расписание.
+    final pendingRequests = android != null
+        ? await _plugin.pendingNotificationRequests()
+        : <PendingNotificationRequest>[];
+    final pendingIds = pendingRequests.map((request) => request.id).toSet();
+    if (android != null) {
+      debugPrint(
+        '[NOTIFY] Android pending: ${pendingRequests.length}, '
+        'разрешены уведомления: $notificationsAllowed',
       );
     }
 
-    await _storeSchedules(limitedReminders);
+    final successfullyScheduled = <_ReminderToSchedule>[];
+
+    for (final reminder in limitedReminders) {
+      final scheduledAtMs = reminder.reminderAt.millisecondsSinceEpoch;
+      final oldTime = oldTimesById[reminder.id];
+      final alreadyPending = pendingIds.contains(reminder.id);
+
+      debugPrint(
+        '[NOTIFY] Проверка: id=${reminder.id}, '
+        'задача="${reminder.task.title}", '
+        'время=${reminder.reminderAt.toIso8601String()}, '
+        'сохраненоРанее=${oldTime == scheduledAtMs}, '
+        'естьВAndroid=$alreadyPending',
+      );
+
+      // Пропускаем только если совпадает время и Android действительно
+      // сообщает, что уведомление находится в очереди.
+      if (oldTime == scheduledAtMs && (android == null || alreadyPending)) {
+        successfullyScheduled.add(reminder);
+        continue;
+      }
+
+      try {
+        await _plugin.zonedSchedule(
+          id: reminder.id,
+          title: reminder.task.title,
+          body: _notificationBody(reminder.task),
+          scheduledDate: tz.TZDateTime.from(reminder.reminderAt, tz.local),
+          notificationDetails: details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: '${reminder.task.id}|'
+              '${reminder.task.scheduledDateTime.toIso8601String()}',
+        );
+        successfullyScheduled.add(reminder);
+        debugPrint(
+          '[NOTIFY] УСПЕШНО поставлено: id=${reminder.id}, '
+          'время=${reminder.reminderAt.toIso8601String()}',
+        );
+      } catch (error, stackTrace) {
+        debugPrint(
+          '[NOTIFY] ОШИБКА постановки: id=${reminder.id}, '
+          'задача="${reminder.task.title}", '
+          'время=${reminder.reminderAt.toIso8601String()}, ошибка=$error',
+        );
+        debugPrintStack(stackTrace: stackTrace);
+      }
+    }
+
+    // Сохраняем только те напоминания, которые уже были найдены в очереди
+    // Android или для которых вызов zonedSchedule завершился без ошибки.
+    await _storeSchedules(successfullyScheduled);
+
+    if (android != null) {
+      final pendingAfter = await _plugin.pendingNotificationRequests();
+      debugPrint(
+        '[NOTIFY] Итоговая проверка Android: ожидают=${pendingAfter.length}, '
+        'успешно обработано=${successfullyScheduled.length}',
+      );
+    }
   }
 
   NotificationDetails _notificationDetails() {

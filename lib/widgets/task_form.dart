@@ -67,13 +67,63 @@ class _TaskFormState extends State<TaskForm> {
     _selectedRepeatType = task.repeatType;
   }
 
-  // Доступные цвета задач.
+  // Расширенная палитра: 40 цветов.
   static const List<Color> _availableColors = [
+    // Фиолетовые
     Color(0xFFB8ACFF),
-    Color(0xFF78DCCB),
-    Color(0xFF83B8FF),
-    Color(0xFFFFC078),
+    Color(0xFF9B8CFF),
+    Color(0xFF8068E8),
+    Color(0xFF6847C7),
+    Color(0xFFD6B4FF),
+
+    // Розовые
     Color(0xFFFF91B5),
+    Color(0xFFFF6F9F),
+    Color(0xFFE85D8F),
+    Color(0xFFFFB6C8),
+    Color(0xFFD98ACB),
+
+    // Красные
+    Color(0xFFFF8A80),
+    Color(0xFFE85D5D),
+    Color(0xFFCC4545),
+    Color(0xFFFFB0A8),
+    Color(0xFFB85C70),
+
+    // Оранжевые
+    Color(0xFFFFC078),
+    Color(0xFFFFA45B),
+    Color(0xFFE88743),
+    Color(0xFFFFD19A),
+    Color(0xFFC87945),
+
+    // Жёлтые
+    Color(0xFFFFE082),
+    Color(0xFFF4D35E),
+    Color(0xFFD6BD48),
+    Color(0xFFFFE9A8),
+    Color(0xFFB8A64D),
+
+    // Зелёные
+    Color(0xFF78DCCB),
+    Color(0xFF42BFA8),
+    Color(0xFF4CAF80),
+    Color(0xFF83C96B),
+    Color(0xFFB4D986),
+
+    // Голубые и синие
+    Color(0xFF83B8FF),
+    Color(0xFF5598F0),
+    Color(0xFF3975CC),
+    Color(0xFF73D4E8),
+    Color(0xFF4AA6B8),
+
+    // Нейтральные
+    Color(0xFFB0BEC5),
+    Color(0xFF90A4AE),
+    Color(0xFF9E9E9E),
+    Color(0xFFBCAAA4),
+    Color(0xFF8D8296),
   ];
 
   // Объединяем выбранную дату и время задачи.
@@ -522,42 +572,72 @@ class _TaskFormState extends State<TaskForm> {
 
             const SizedBox(height: 12),
 
+                       // Палитра цветов.
+           
             // Палитра цветов.
-            Wrap(
-              spacing: 14,
-              runSpacing: 10,
-              children: _availableColors.map((color) {
-                final bool isSelected = _selectedColor == color;
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF191A22),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: const Color(0xFF353641),
+                ),
+              ),
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: _availableColors.map((color) {
+                  final isSelected = _selectedColor == color;
 
-                return InkWell(
-                  onTap: () {
-                    setState(() {
-                      _selectedColor = color;
-                    });
-                  },
-                  borderRadius: BorderRadius.circular(30),
-                  child: Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: isSelected ? Colors.white : Colors.transparent,
-                        width: 3,
+                  return Tooltip(
+                    message:
+                        '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}',
+                    child: InkWell(
+                      onTap: () {
+                        setState(() {
+                          _selectedColor = color;
+                        });
+                      },
+                      borderRadius: BorderRadius.circular(30),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isSelected
+                                ? Colors.white
+                                : Colors.transparent,
+                            width: 3,
+                          ),
+                          boxShadow: isSelected
+                              ? [
+                                  BoxShadow(
+                                    color: color.withValues(alpha: 0.45),
+                                    blurRadius: 9,
+                                    spreadRadius: 2,
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: isSelected
+                            ? const Icon(
+                                Icons.check_rounded,
+                                color: Color(0xFF181622),
+                                size: 19,
+                              )
+                            : null,
                       ),
                     ),
-                    child: isSelected
-                        ? const Icon(
-                            Icons.check,
-                            color: Color(0xFF181622),
-                            size: 19,
-                          )
-                        : null,
-                  ),
-                );
-              }).toList(),
+                  );
+                }).toList(),
+              ),
             ),
+
 
             const SizedBox(height: 12),
 

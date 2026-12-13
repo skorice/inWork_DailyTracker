@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -25,37 +26,44 @@ const List<String> _weekdays = [
   'Воскресенье',
 ];
 
-const List<String> _shortWeekdays = [
-  'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС',
-];
+const List<String> _shortWeekdays = ['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС'];
 
 const List<String> _months = [
-  'января', 'февраля', 'марта', 'апреля',
-  'мая', 'июня', 'июля', 'августа',
-  'сентября', 'октября', 'ноября', 'декабря',
+  'января',
+  'февраля',
+  'марта',
+  'апреля',
+  'мая',
+  'июня',
+  'июля',
+  'августа',
+  'сентября',
+  'октября',
+  'ноября',
+  'декабря',
 ];
 
 const List<String> _shortMonths = [
-  'янв', 'фев', 'мар', 'апр', 'май', 'июн',
-  'июл', 'авг', 'сен', 'окт', 'ноя', 'дек',
+  'янв',
+  'фев',
+  'мар',
+  'апр',
+  'май',
+  'июн',
+  'июл',
+  'авг',
+  'сен',
+  'окт',
+  'ноя',
+  'дек',
 ];
 
 // Варианты отображения календаря на узком экране.
-enum PlannerMobileView {
-  today,
-  week,
-}
-enum TaskAssignee {
-  kora,
-  yukich,
-  both,
-}
+enum PlannerMobileView { today, week }
 
-enum _SeriesAction {
-  onlyThis,
-  thisAndFollowing,
-}
+enum TaskAssignee { kora, yukich, both }
 
+enum _SeriesAction { onlyThis, thisAndFollowing }
 
 class PlannerScreen extends StatefulWidget {
   const PlannerScreen({super.key});
@@ -114,43 +122,164 @@ class _PlannerScreenState extends State<PlannerScreen> {
     );
   }
 
-Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
-  debugPrint('[NOTIFY] Синхронизация запущена');
+  Future<void> _confirmSignOut() async {
+    final user = FirebaseAuth.instance.currentUser;
+    final isWindows =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
-  final user = FirebaseAuth.instance.currentUser;
-
-  debugPrint('[NOTIFY] Firebase UID: ${user?.uid ?? "NULL"}');
-  debugPrint('[NOTIFY] Загружено задач: ${tasks.length}');
-
-  if (!NotificationService.instance.isSupported) {
-    debugPrint('[NOTIFY] Платформа не поддерживается');
-    return;
-  }
-
-  if (user == null) {
-    debugPrint('[NOTIFY] Пользователь не авторизован');
-    return;
-  }
-
-  try {
-    await NotificationService.instance.syncTasks(
-      tasks,
-      userId: user.uid,
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Выйти из аккаунта?'),
+        content: Text(
+          isWindows
+              ? 'Вы выйдете из текущего аккаунта. В этой Windows-сборке без MSIX уже запланированные напоминания нельзя гарантированно отменить, поэтому отдельные старые уведомления ещё могут появиться.'
+              : 'Вы выйдете из аккаунта ${user?.email ?? ''}. Для продолжения потребуется войти снова.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Выйти'),
+          ),
+        ],
+      ),
     );
 
-    debugPrint('[NOTIFY] Синхронизация завершена');
-  } catch (error, stack) {
-    debugPrint('[NOTIFY] ОШИБКА: $error');
-    debugPrintStack(stackTrace: stack);
+    if (!mounted || confirmed != true) return;
+
+    try {
+      await FirebaseAuth.instance.signOut();
+      // AuthGate отслеживает authStateChanges и автоматически открывает AuthScreen.
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось выйти из аккаунта: $error')),
+      );
+    }
   }
-}
+
+  Widget _buildAccountMenu({required bool compact}) {
+    final user = FirebaseAuth.instance.currentUser;
+    final displayName = user?.displayName?.trim();
+    final accountTitle = displayName != null && displayName.isNotEmpty
+        ? displayName
+        : 'Аккаунт';
+
+    return PopupMenuButton<String>(
+      tooltip: 'Аккаунт',
+      onSelected: (value) {
+        if (value == 'logout') {
+          unawaited(_confirmSignOut());
+        }
+      },
+      itemBuilder: (context) => [
+        PopupMenuItem<String>(
+          enabled: false,
+          child: SizedBox(
+            width: 220,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  accountTitle,
+                  style: const TextStyle(
+                    color: Color(0xFFD6D6E0),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (user?.email != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    user!.email!,
+                    style: const TextStyle(
+                      color: Color(0xFF9B9BAA),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem<String>(
+          value: 'logout',
+          child: Row(
+            children: [
+              Icon(Icons.logout_rounded, size: 19, color: Colors.redAccent),
+              SizedBox(width: 10),
+              Text('Выйти из аккаунта'),
+            ],
+          ),
+        ),
+      ],
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 11 : 14,
+          vertical: compact ? 11 : 12,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(0xFF191A22),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFF2D2E39)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.account_circle_outlined,
+              size: 21,
+              color: Color(0xFFB8ACFF),
+            ),
+            if (!compact) ...[
+              const SizedBox(width: 8),
+              const Text('Аккаунт'),
+              const SizedBox(width: 5),
+              const Icon(Icons.expand_more_rounded, size: 18),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
+    debugPrint('[NOTIFY] Синхронизация запущена');
+
+    final user = FirebaseAuth.instance.currentUser;
+
+    debugPrint('[NOTIFY] Firebase UID: ${user?.uid ?? "NULL"}');
+    debugPrint('[NOTIFY] Загружено задач: ${tasks.length}');
+
+    if (!NotificationService.instance.isSupported) {
+      debugPrint('[NOTIFY] Платформа не поддерживается');
+      return;
+    }
+
+    if (user == null) {
+      debugPrint('[NOTIFY] Пользователь не авторизован');
+      return;
+    }
+
+    try {
+      await NotificationService.instance.syncTasks(tasks, userId: user.uid);
+
+      debugPrint('[NOTIFY] Синхронизация завершена');
+    } catch (error, stack) {
+      debugPrint('[NOTIFY] ОШИБКА: $error');
+      debugPrintStack(stackTrace: stack);
+    }
+  }
 
   // Если в Firestore уже есть задачи с напоминаниями, запрашиваем
   // системные разрешения. Пользователь определяется по Firebase Auth,
   // поэтому отдельного диалога выбора Коры/Юкича нет.
-  void _ensureNotificationPermissionsForExistingTasks(
-    List<PlannerTask> tasks,
-  ) {
+  void _ensureNotificationPermissionsForExistingTasks(List<PlannerTask> tasks) {
     if (!NotificationService.instance.isSupported ||
         _existingNotificationPermissionChecked ||
         _notificationPermissionSetupInProgress ||
@@ -186,9 +315,7 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
     return NotificationService.instance.requestPermissions();
   }
 
-  String _notificationPermissionMessage(
-    NotificationPermissionResult? result,
-  ) {
+  String _notificationPermissionMessage(NotificationPermissionResult? result) {
     if (!NotificationService.instance.isSupported) {
       return 'Задача сохранена. Веб-версия не показывает уведомления, они будут приходить на поддерживаемых устройствах.';
     }
@@ -218,7 +345,7 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
     'Фильмы',
     'Сериалы',
     'Месяц',
-    'Закупка'
+    'Закупка',
   ];
 
   DateTime get _today {
@@ -238,9 +365,7 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
   // Переключение на соседнюю неделю.
   void _changeWeek(int offset) {
     setState(() {
-      _selectedWeekStart = _selectedWeekStart.add(
-        Duration(days: 7 * offset),
-      );
+      _selectedWeekStart = _selectedWeekStart.add(Duration(days: 7 * offset));
     });
   }
 
@@ -302,10 +427,7 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
       children: [
         const Text(
           'План недели',
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w700,
-          ),
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
         ),
         const Spacer(),
         IconButton(
@@ -315,10 +437,7 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
         ),
         Text(
           _formatWeekRange(_weekStart),
-          style: const TextStyle(
-            color: Color(0xFF9B9BAA),
-            fontSize: 13,
-          ),
+          style: const TextStyle(color: Color(0xFF9B9BAA), fontSize: 13),
         ),
         IconButton(
           tooltip: 'Следующая неделя',
@@ -334,6 +453,7 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
       ],
     );
   }
+
   // Получаем обычные задачи и виртуальные экземпляры повторяющихся задач.
   List<PlannerTask> _tasksForDay(DateTime date) {
     return TaskRecurrence.occurrencesForDay(_tasks, date);
@@ -362,8 +482,8 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
             child: Text(onlyThisLabel),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(dialogContext)
-                .pop(_SeriesAction.thisAndFollowing),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(_SeriesAction.thisAndFollowing),
             child: Text(followingLabel),
           ),
         ],
@@ -372,144 +492,322 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
   }
 
   // Открываем подробную информацию о выбранной задаче.
+    // Современное окно просмотра задачи.
   Future<void> _showTaskDetails(PlannerTask task) async {
     final action = await showDialog<String>(
       context: context,
       builder: (dialogContext) {
         final reminderAt = task.scheduledReminderAt;
-        final reminderText = task.notificationEnabled && reminderAt != null
-            ? '${_formatFullDate(reminderAt)} в ${_formatTime(reminderAt)}'
-            : task.notificationEnabled
-                ? 'Включено'
-                : 'Выключено';
 
-        return AlertDialog(
-          title: Row(
-            children: [
-              Container(
-                width: 10,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: task.color,
-                  borderRadius: BorderRadius.circular(5),
+        final reminderText =
+            task.notificationEnabled && reminderAt != null
+                ? '${_formatFullDate(reminderAt)} в ${_formatTime(reminderAt)}'
+                : task.notificationEnabled
+                    ? 'Включено'
+                    : 'Выключено';
+
+        final accent = task.color;
+
+        Widget infoCard({
+          required IconData icon,
+          required String label,
+          required String value,
+          Color? valueColor,
+        }) {
+          return Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: const Color(0xFF20212A),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Row(
+              children: [
+                Icon(icon, color: accent, size: 21),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          color: Color(0xFF9293A2),
+                          fontSize: 12,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        value,
+                        style: TextStyle(
+                          color: valueColor ?? const Color(0xFFE5E5EC),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(child: Text(task.title)),
-            ],
+              ],
+            ),
+          );
+        }
+
+        return Dialog(
+          backgroundColor: const Color(0xFF25262F),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 24,
           ),
-          content: SizedBox(
-            width: 420,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (task.description.trim().isNotEmpty) ...[
-                    Text(
-                      'Описание',
-                      style: Theme.of(dialogContext)
-                          .textTheme
-                          .titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      task.description,
-                      style: const TextStyle(
-                        color: Color(0xFFD6D6E0),
-                        height: 1.5,
+                  // Цветная шапка.
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(24, 23, 16, 22),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.13),
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(24),
                       ),
                     ),
-                    const SizedBox(height: 18),
-                  ],
-                  _detailRow(
-                    icon: Icons.calendar_today_outlined,
-                    label: 'Дата',
-                    value: _formatFullDate(task.scheduledDateTime),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 5,
+                          height: 55,
+                          decoration: BoxDecoration(
+                            color: accent,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                        ),
+                        const SizedBox(width: 15),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                task.title,
+                                style: const TextStyle(
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFFF2F1F8),
+                                ),
+                              ),
+                              const SizedBox(height: 9),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  _detailChip(
+                                    task.isImportant
+                                        ? 'Важная задача'
+                                        : 'Обычная задача',
+                                    task.isImportant
+                                        ? accent
+                                        : const Color(0xFF777987),
+                                  ),
+                                  _detailChip(
+                                    task.isCompleted
+                                        ? 'Выполнена'
+                                        : 'В работе',
+                                    task.isCompleted
+                                        ? const Color(0xFF78DCCB)
+                                        : const Color(0xFF9B9BAA),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Закрыть',
+                          onPressed: () =>
+                              Navigator.of(dialogContext).pop(),
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: Color(0xFFB8B8C5),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  _detailRow(
-                    icon: Icons.access_time_rounded,
-                    label: 'Время',
-                    value: _formatTime(task.scheduledDateTime),
+
+                  Padding(
+                    padding: const EdgeInsets.all(22),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Описание.
+                        if (task.description.trim().isNotEmpty) ...[
+                          const Text(
+                            'Описание',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFB8B8C5),
+                            ),
+                          ),
+                          const SizedBox(height: 9),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(15),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF20212A),
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: Text(
+                              task.description,
+                              style: const TextStyle(
+                                color: Color(0xFFE0E0E8),
+                                height: 1.5,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                        ],
+
+                        const Text(
+                          'Основная информация',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFB8B8C5),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        Row(
+                          children: [
+                            Expanded(
+                              child: infoCard(
+                                icon: Icons.calendar_month_rounded,
+                                label: 'Дата',
+                                value: _formatFullDate(
+                                  task.scheduledDateTime,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: infoCard(
+                                icon: Icons.access_time_rounded,
+                                label: 'Время',
+                                value: _formatTime(
+                                  task.scheduledDateTime,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+
+                        infoCard(
+                          icon: Icons.person_outline_rounded,
+                          label: 'Исполнитель',
+                          value: task.owner,
+                        ),
+                        const SizedBox(height: 10),
+
+                        const Text(
+                          'Дополнительные настройки',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFB8B8C5),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        infoCard(
+                          icon: Icons.notifications_none_rounded,
+                          label: 'Напоминание',
+                          value: reminderText,
+                        ),
+                        const SizedBox(height: 10),
+
+                        infoCard(
+                          icon: Icons.repeat_rounded,
+                          label: 'Повторение',
+                          value: _repeatDescription(task),
+                        ),
+
+                        
+                      ],
+                    ),
                   ),
-                  _detailRow(
-                    icon: Icons.person_outline_rounded,
-                    label: 'Исполнитель',
-                    value: task.owner,
-                  ),
-                  _detailRow(
-                    icon: Icons.palette_outlined,
-                    label: 'Цвет',
-                    value: _colorHex(task.color),
-                    valueColor: task.color,
-                  ),
-                  _detailRow(
-                    icon: Icons.star_outline_rounded,
-                    label: 'Важность',
-                    value: task.isImportant
-                        ? 'Важная задача'
-                        : 'Обычная задача',
-                    valueColor: task.isImportant ? task.color : null,
-                  ),
-                  _detailRow(
-                    icon: Icons.notifications_none_rounded,
-                    label: 'Напоминание',
-                    value: reminderText,
-                  ),
-                  _detailRow(
-                    icon: Icons.repeat_rounded,
-                    label: 'Повторение',
-                    value: _repeatDescription(task),
-                  ),
-                  _detailRow(
-                    icon: task.isCompleted
-                        ? Icons.check_circle_outline_rounded
-                        : Icons.radio_button_unchecked_rounded,
-                    label: 'Статус',
-                    value: task.isCompleted ? 'Выполнена' : 'В работе',
-                    valueColor: task.isCompleted
-                        ? const Color(0xFF78DCCB)
-                        : null,
+
+                  // Панель действий.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.redAccent,
+                          ),
+                          onPressed: () =>
+                              Navigator.of(dialogContext).pop('delete'),
+                          icon: const Icon(Icons.delete_outline_rounded),
+                          label: const Text('Удалить'),
+                        ),
+                        TextButton(
+                          onPressed: () =>
+                              Navigator.of(dialogContext).pop(),
+                          child: const Text('Закрыть'),
+                        ),
+                        FilledButton.tonalIcon(
+                          onPressed: () => Navigator.of(dialogContext)
+                              .pop('toggleComplete'),
+                          icon: Icon(
+                            task.isCompleted
+                                ? Icons.undo_rounded
+                                : Icons.check_rounded,
+                          ),
+                          label: Text(
+                            task.isCompleted
+                                ? 'Вернуть в работу'
+                                : 'Выполнить',
+                          ),
+                        ),
+                        FilledButton.icon(
+                          onPressed: () =>
+                              Navigator.of(dialogContext).pop('edit'),
+                          icon: const Icon(Icons.edit_rounded),
+                          label: const Text('Редактировать'),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
           ),
-          actions: [
-            TextButton.icon(
-              style: TextButton.styleFrom(
-                foregroundColor: Colors.redAccent,
-              ),
-              onPressed: () => Navigator.of(dialogContext).pop('delete'),
-              icon: const Icon(Icons.delete_outline),
-              label: const Text('Удалить'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Закрыть'),
-            ),
-            FilledButton.tonalIcon(
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop('toggleComplete'),
-              icon: Icon(
-                task.isCompleted ? Icons.undo_rounded : Icons.check_rounded,
-              ),
-              label: Text(
-                task.isCompleted ? 'Вернуть в работу' : 'Выполнить',
-              ),
-            ),
-            FilledButton.icon(
-              onPressed: () => Navigator.of(dialogContext).pop('edit'),
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Редактировать'),
-            ),
-          ],
         );
       },
     );
 
     if (!mounted || action == null) return;
+
+    // Даём окну просмотра полностью закрыться
+    // перед открытием следующего диалога.
+    await Future<void>.delayed(
+      const Duration(milliseconds: 250),
+    );
+
+    if (!mounted) return;
 
     if (action == 'edit') {
       await _editTask(task);
@@ -518,6 +816,24 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
     } else if (action == 'toggleComplete') {
       await _toggleTaskCompleted(task);
     }
+  }
+
+  Widget _detailChip(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: color,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
   }
 
   // Меняем статус конкретного экземпляра, а не всей серии.
@@ -615,41 +931,71 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
       }
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Задача удалена')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Задача удалена')));
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Ошибка удаления: $error')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Ошибка удаления: $error')));
     }
   }
 
   // Редактирует обычную задачу или выбранную часть повторяющейся серии.
+  
+  // Редактирует обычную задачу или выбранную часть повторяющейся серии.
   Future<void> _editTask(PlannerTask task) async {
+    
     _SeriesAction? scope;
 
+    // Для повторяющихся задач сначала уточняем область изменений.
     if (task.repeatType != TaskRepeatType.none) {
+      
       scope = await _askSeriesAction(
         title: 'Изменить повторяющуюся задачу?',
-        message: 'Изменить только это появление или продолжить с этого дня для всех следующих повторений?',
+        message:
+            'Изменить только это появление или продолжить с этого дня для всех следующих повторений?',
         onlyThisLabel: 'Только это повторение',
         followingLabel: 'Изменить с этого дня',
       );
 
-      if (!mounted || scope == null) return;
+      if (!mounted || scope == null) {
+        return;
+      }
     }
 
-    final updatedTask = await showDialog<PlannerTask>(
-      context: context,
-      builder: (dialogContext) => TaskForm(initialTask: task),
-    );
+
+    PlannerTask? updatedTask;
+
+    try {
+      updatedTask = await showDialog<PlannerTask>(
+        context: context,
+        useRootNavigator: true,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          return TaskForm(
+            key: UniqueKey(),
+            initialTask: task,
+          );
+        },
+      );
+
+    } catch (error) {
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Ошибка открытия редактирования: $error'),
+        ),
+      );
+      return;
+    }
 
     if (!mounted || updatedTask == null) return;
 
     try {
       NotificationPermissionResult? permissionResult;
+
       if (updatedTask.notificationEnabled) {
         permissionResult = await _prepareNotificationSettings();
       }
@@ -657,36 +1003,50 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
       if (task.repeatType == TaskRepeatType.none) {
         await _taskService.updateTask(updatedTask);
       } else if (scope == _SeriesAction.onlyThis) {
-        await _taskService.replaceOccurrenceWithOneOff(task, updatedTask);
+        await _taskService.replaceOccurrenceWithOneOff(
+          task,
+          updatedTask,
+        );
       } else {
-        await _taskService.splitSeriesFromOccurrence(task, updatedTask);
+        await _taskService.splitSeriesFromOccurrence(
+          task,
+          updatedTask,
+        );
       }
 
       if (!mounted) return;
+
       final message = !NotificationService.instance.isSupported
           ? 'Изменения сохранены. Веб-версия не показывает уведомления.'
           : updatedTask.notificationEnabled && permissionResult == null
-          ? 'Задача обновлена, но настройка уведомлений не завершена.'
-          : updatedTask.notificationEnabled &&
-                  permissionResult != null &&
-                  !permissionResult.notificationsGranted
-              ? 'Задача обновлена, но разрешение на уведомления не выдано.'
+              ? 'Задача обновлена, но настройка уведомлений не завершена.'
               : updatedTask.notificationEnabled &&
                       permissionResult != null &&
-                      permissionResult.isAndroid &&
-                      !permissionResult.exactTimingGranted
-                  ? 'Задача обновлена. Напоминание может прийти с задержкой.'
-                  : 'Задача обновлена';
+                      !permissionResult.notificationsGranted
+                  ? 'Задача обновлена, но разрешение на уведомления не выдано.'
+                  : updatedTask.notificationEnabled &&
+                          permissionResult != null &&
+                          permissionResult.isAndroid &&
+                          !permissionResult.exactTimingGranted
+                      ? 'Задача обновлена. Напоминание может прийти с задержкой.'
+                      : 'Задача обновлена';
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(message)),
       );
+
     } catch (error) {
+
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Ошибка обновления: $error')),
+        SnackBar(
+          content: Text('Ошибка обновления: $error'),
+        ),
       );
     }
   }
+
 
   // Строка параметров в окне подробностей задачи.
   Widget _detailRow({
@@ -702,11 +1062,7 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
         children: [
           SizedBox(
             width: 28,
-            child: Icon(
-              icon,
-              size: 22,
-              color: const Color(0xFF9B9BAA),
-            ),
+            child: Icon(icon, size: 22, color: const Color(0xFF9B9BAA)),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -763,8 +1119,7 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
           builder: (context, constraints) {
             // Выбираем расположение элементов по ширине окна,
             // а не по типу устройства.
-            debugPrint('Ширина экрана: ${constraints.maxWidth}');
-            final bool isCompact = constraints.maxWidth < 1050;
+                        final bool isCompact = constraints.maxWidth < 1050;
 
             return Padding(
               padding: EdgeInsets.all(isCompact ? 16 : 26),
@@ -780,9 +1135,7 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
                   const SizedBox(height: 22),
 
                   // Оставшееся место занимает содержимое страницы.
-                  Expanded(
-                      child: _buildActiveSection(isCompact),
-                    ),
+                  Expanded(child: _buildActiveSection(isCompact)),
                 ],
               ),
             );
@@ -812,16 +1165,13 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
                   final message = newTask.notificationEnabled
                       ? _notificationPermissionMessage(permissionResult)
                       : 'Задача сохранена';
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(message)),
-                  );
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text(message)));
                 } catch (error) {
                   if (!mounted) return;
 
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Ошибка сохранения: $error'),
-                    ),
+                    SnackBar(content: Text('Ошибка сохранения: $error')),
                   );
                 }
               },
@@ -836,9 +1186,7 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
   Widget _buildActiveSection(bool isCompact) {
     // Показываем загрузку, пока получаем задачи из Firestore.
     if (_activeSection == 'План' && _isLoadingTasks) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
+      return const Center(child: CircularProgressIndicator());
     }
 
     // Показываем понятное сообщение при ошибке чтения базы.
@@ -866,14 +1214,11 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
     // Если выбрали закупку.
     if (_activeSection == 'Закупка') {
       return const ShoppingScreen();
-    }
-    else if (_activeSection == 'Фильмы') {
+    } else if (_activeSection == 'Фильмы') {
       return const MoviesScreen();
-    }
-    else if (_activeSection == 'Сериалы') {
+    } else if (_activeSection == 'Сериалы') {
       return const SeriesScreen();
-    }
-    else if (_activeSection == 'Рецепты') {
+    } else if (_activeSection == 'Рецепты') {
       return const RecepiesScreen();
     }
 
@@ -885,17 +1230,13 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
   Widget _buildHeader(bool isCompact) {
     return Row(
       children: [
-        Container(
-          width: isCompact ? 46 : 56,
-          height: isCompact ? 46 : 56,
-          decoration: BoxDecoration(
-            color: const Color(0xFF29263D),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Icon(
-            Icons.calendar_month_rounded,
-            size: isCompact ? 25 : 30,
-            color: const Color(0xFFB8ACFF),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: Image.asset(
+            'assets/images/dailytracker_logo.png',
+            width: isCompact ? 46 : 56,
+            height: isCompact ? 46 : 56,
+            fit: BoxFit.cover,
           ),
         ),
 
@@ -927,16 +1268,11 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
 
         if (!isCompact)
           Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 12,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               color: const Color(0xFF191A22),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: const Color(0xFF2D2E39),
-              ),
+              border: Border.all(color: const Color(0xFF2D2E39)),
             ),
             child: Row(
               children: [
@@ -950,6 +1286,9 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
               ],
             ),
           ),
+
+        const SizedBox(width: 10),
+        _buildAccountMenu(compact: isCompact),
       ],
     );
   }
@@ -991,9 +1330,7 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
                 child: Text(
                   section,
                   style: TextStyle(
-                    fontWeight: isSelected
-                        ? FontWeight.w700
-                        : FontWeight.w500,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                     color: isSelected
                         ? const Color(0xFF181622)
                         : const Color(0xFFD6D6E0),
@@ -1026,9 +1363,7 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
 
               return Expanded(
                 child: Padding(
-                  padding: EdgeInsets.only(
-                    right: index == 6 ? 0 : 8,
-                  ),
+                  padding: EdgeInsets.only(right: index == 6 ? 0 : 8),
                   child: _DayColumn(
                     date: date,
                     tasks: _tasksForDay(date),
@@ -1120,9 +1455,7 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
               style: OutlinedButton.styleFrom(
                 foregroundColor: const Color(0xFFD6D6E0),
                 padding: const EdgeInsets.symmetric(vertical: 14),
-                side: const BorderSide(
-                  color: Color(0xFF343542),
-                ),
+                side: const BorderSide(color: Color(0xFF343542)),
               ),
             ),
     );
@@ -1137,28 +1470,22 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
       children: [
         Text(
           'Сегодня',
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+          style: Theme.of(context).textTheme.headlineSmall
+              ?.copyWith(fontWeight: FontWeight.w700),
         ),
 
         const SizedBox(height: 6),
 
         Text(
           _formatFullDate(_today),
-          style: const TextStyle(
-            color: Color(0xFF9B9BAA),
-          ),
+          style: const TextStyle(color: Color(0xFF9B9BAA)),
         ),
 
         const SizedBox(height: 22),
 
         const Text(
           'Задачи на день',
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-          ),
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
         ),
 
         const SizedBox(height: 12),
@@ -1168,9 +1495,7 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
             padding: EdgeInsets.symmetric(vertical: 24),
             child: Text(
               'На сегодня пока нет задач.',
-              style: TextStyle(
-                color: Color(0xFF9B9BAA),
-              ),
+              style: TextStyle(color: Color(0xFF9B9BAA)),
             ),
           )
         else
@@ -1185,7 +1510,6 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
               ),
             ),
           ),
-
       ],
     );
   }
@@ -1225,9 +1549,7 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
           decoration: BoxDecoration(
             color: const Color(0xFF191A22),
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: const Color(0xFF2D2E39),
-            ),
+            border: Border.all(color: const Color(0xFF2D2E39)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1254,10 +1576,7 @@ Future<void> _syncLocalNotifications(List<PlannerTask> tasks) async {
                 'Этот раздел пока в разработке. '
                 'Сначала создадим основной ежедневник.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Color(0xFF9B9BAA),
-                  height: 1.5,
-                ),
+                style: TextStyle(color: Color(0xFF9B9BAA), height: 1.5),
               ),
 
               const SizedBox(height: 22),
@@ -1302,9 +1621,7 @@ class _DayColumn extends StatelessWidget {
         color: const Color(0xFF171820),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isToday
-              ? const Color(0xFF9B8CFF)
-              : const Color(0xFF2A2B35),
+          color: isToday ? const Color(0xFF9B8CFF) : const Color(0xFF2A2B35),
           width: isToday ? 1.5 : 1,
         ),
       ),
@@ -1351,10 +1668,7 @@ class _DayColumn extends StatelessWidget {
             ),
           ),
 
-          const Divider(
-            height: 1,
-            color: Color(0xFF2A2B35),
-          ),
+          const Divider(height: 1, color: Color(0xFF2A2B35)),
 
           Expanded(
             child: tasks.isEmpty
@@ -1419,9 +1733,7 @@ class _MobileDayCard extends StatelessWidget {
         color: const Color(0xFF191A22),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isToday
-              ? const Color(0xFF9B8CFF)
-              : const Color(0xFF2D2E39),
+          color: isToday ? const Color(0xFF9B8CFF) : const Color(0xFF2D2E39),
         ),
       ),
       child: Column(
@@ -1457,10 +1769,7 @@ class _MobileDayCard extends StatelessWidget {
           if (tasks.isEmpty)
             const Text(
               'Нет запланированных задач',
-              style: TextStyle(
-                color: Color(0xFF858594),
-                fontSize: 12,
-              ),
+              style: TextStyle(color: Color(0xFF858594), fontSize: 12),
             )
           else
             ...tasks.map(
@@ -1506,13 +1815,9 @@ class _TaskCard extends StatelessWidget {
           width: double.infinity,
           padding: EdgeInsets.all(compact ? 9 : 12),
           decoration: BoxDecoration(
-            color: task.color.withValues(
-              alpha: task.isCompleted ? 0.06 : 0.12,
-            ),
+            color: task.color.withValues(alpha: task.isCompleted ? 0.06 : 0.12),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: task.color.withValues(alpha: 0.35),
-            ),
+            border: Border.all(color: task.color.withValues(alpha: 0.35)),
           ),
           // Кнопка выполнения вынесена из потока разметки через Stack.
           // Поэтому её размер больше не увеличивает высоту строки со временем
@@ -1524,85 +1829,85 @@ class _TaskCard extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                  Container(
-                    width: 4,
-                    decoration: BoxDecoration(
-                      color: task.color,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                  SizedBox(width: compact ? 8 : 10),
-                  Expanded(
-                    child: Padding(
-                      // Оставляем место справа под кнопку-галочку.
-                      padding: EdgeInsets.only(right: compact ? 34 : 38),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  _formatTime(task.scheduledDateTime),
-                                  style: TextStyle(
-                                    color: task.color,
-                                    fontSize: compact ? 13 : 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              if (task.isImportant)
-                                Icon(
-                                  Icons.star_rounded,
-                                  size: compact ? 21 : 18,
-                                  color: task.color,
-                                ),
-                            ],
-                          ),
-                          SizedBox(height: compact ? 4 : 5),
-                          Text(
-                            task.title,
-                            maxLines: compact ? 3 : 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: compact ? 15 : 14,
-                              fontWeight: FontWeight.w600,
-                              height: 1.2,
-                              color: task.isCompleted
-                                  ? const Color(0xFF9B9BAA)
-                                  : null,
-                              decoration: task.isCompleted
-                                  ? TextDecoration.lineThrough
-                                  : TextDecoration.none,
-                            ),
-                          ),
-                          if (!compact) ...[
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.person_outline_rounded,
-                                  size: 18,
-                                  color: Color(0xFF9B9BAA),
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  task.owner,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: Color(0xFFBDBDCA),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ],
+                    Container(
+                      width: 4,
+                      decoration: BoxDecoration(
+                        color: task.color,
+                        borderRadius: BorderRadius.circular(4),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                    SizedBox(width: compact ? 8 : 10),
+                    Expanded(
+                      child: Padding(
+                        // Оставляем место справа под кнопку-галочку.
+                        padding: EdgeInsets.only(right: compact ? 34 : 38),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _formatTime(task.scheduledDateTime),
+                                    style: TextStyle(
+                                      color: task.color,
+                                      fontSize: compact ? 13 : 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                if (task.isImportant)
+                                  Icon(
+                                    Icons.star_rounded,
+                                    size: compact ? 21 : 18,
+                                    color: task.color,
+                                  ),
+                              ],
+                            ),
+                            SizedBox(height: compact ? 4 : 5),
+                            Text(
+                              task.title,
+                              maxLines: compact ? 3 : 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: compact ? 15 : 14,
+                                fontWeight: FontWeight.w600,
+                                height: 1.2,
+                                color: task.isCompleted
+                                    ? const Color(0xFF9B9BAA)
+                                    : null,
+                                decoration: task.isCompleted
+                                    ? TextDecoration.lineThrough
+                                    : TextDecoration.none,
+                              ),
+                            ),
+                            if (!compact) ...[
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.person_outline_rounded,
+                                    size: 18,
+                                    color: Color(0xFF9B9BAA),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    task.owner,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFFBDBDCA),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
               Positioned(
                 top: -8,
