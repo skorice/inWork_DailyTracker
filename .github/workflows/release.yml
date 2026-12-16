@@ -56,26 +56,16 @@ jobs:
           $version = "${{ github.ref_name }}".TrimStart('v')
           $repo = "skorice/inWork_DailyTracker"
 
-          $appInstaller = @"
-<?xml version="1.0" encoding="utf-8"?>
-<AppInstaller
-  xmlns="http://schemas.microsoft.com/appx/appinstaller/2021"
-  Version="$version"
-  Uri="https://github.com/$repo/releases/latest/download/DailyTracker.appinstaller">
-  <MainPackage
-    Name="com.example.dailytracker"
-    Publisher="CN=Msix Testing, O=Msix Testing Corporation, S=Some-State, C=US"
-    Version="$version"
-    ProcessorArchitecture="x64"
-    Uri="https://github.com/$repo/releases/latest/download/DailyTracker.msix" />
-  <UpdateSettings>
-    <OnLaunch HoursBetweenUpdateChecks="0"
-             ShowPrompt="true"
-             UpdateBlocksActivation="false" />
-    <AutomaticBackgroundTask />
-  </UpdateSettings>
-</AppInstaller>
-"@
+          $appInstaller = @(
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2017" xmlns:s4="http://schemas.microsoft.com/appx/appinstaller/2021" Version="' + $version + '" Uri="https://github.com/' + $repo + '/releases/latest/download/DailyTracker.appinstaller">'
+            '  <MainPackage Name="com.example.dailytracker" Publisher="CN=Msix Testing, O=Msix Testing Corporation, S=Some-State, C=US" Version="' + $version + '" ProcessorArchitecture="x64" Uri="https://github.com/' + $repo + '/releases/latest/download/DailyTracker.msix" />'
+            '  <UpdateSettings>'
+            '    <OnLaunch s4:HoursBetweenUpdateChecks="0" s4:ShowPrompt="true" s4:UpdateBlocksActivation="false" />'
+            '    <s4:AutomaticBackgroundTask />'
+            '  </UpdateSettings>'
+            '</AppInstaller>'
+          ) -join "`n"
 
           New-Item -ItemType Directory -Force build/msix | Out-Null
           $appInstaller | Set-Content build/msix/DailyTracker.appinstaller -Encoding utf8
