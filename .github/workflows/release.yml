@@ -1,0 +1,90 @@
+
+name: Build and Release DailyTracker
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Set MSIX version
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+
+          if ($version -notmatch '^\d+\.\d+\.\d+\.\d+$') {
+            throw "Invalid MSIX version: $version"
+          }
+
+          $content = Get-Content pubspec.yaml -Raw
+          $content = [regex]::Replace(
+            $content,
+            '(?m)^  msix_version: .+$',
+            "  msix_version: $version"
+          )
+
+          Set-Content pubspec.yaml $content -Encoding utf8
+
+      - name: Build Windows
+        run: flutter build windows --release
+
+      - name: Create MSIX
+        run: dart run msix:create
+
+      - name: Create App Installer
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          $repo = "skorice/inWork_DailyTracker"
+
+          $appInstaller = @"
+<?xml version="1.0" encoding="utf-8"?>
+<AppInstaller
+  xmlns="http://schemas.microsoft.com/appx/appinstaller/2021"
+  Version="$version"
+  Uri="https://github.com/$repo/releases/latest/download/DailyTracker.appinstaller">
+  <MainPackage
+    Name="com.example.dailytracker"
+    Publisher="CN=Msix Testing, O=Msix Testing Corporation, S=Some-State, C=US"
+    Version="$version"
+    ProcessorArchitecture="x64"
+    Uri="https://github.com/$repo/releases/latest/download/DailyTracker.msix" />
+  <UpdateSettings>
+    <OnLaunch HoursBetweenUpdateChecks="0"
+             ShowPrompt="true"
+             UpdateBlocksActivation="false" />
+    <AutomaticBackgroundTask />
+  </UpdateSettings>
+</AppInstaller>
+"@
+
+          New-Item -ItemType Directory -Force build/msix | Out-Null
+          $appInstaller | Set-Content build/msix/DailyTracker.appinstaller -Encoding utf8
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: DailyTracker ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            build/msix/DailyTracker.msix
+            build/msix/DailyTracker.appinstaller

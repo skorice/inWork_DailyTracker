@@ -52,7 +52,6 @@ class TaskService {
 
     final occurrence = Timestamp.fromDate(task.scheduledDateTime);
     await _tasks.doc(id).update({
-      // Старый общий флаг больше не используется для повторяющихся задач.
       'isCompleted': false,
       'completedOccurrences': completed
           ? FieldValue.arrayUnion([occurrence])
@@ -136,8 +135,10 @@ class TaskService {
     await batch.commit();
   }
 
-  // Изменить выбранное появление и все последующие:
-  // старую серию обрезаем, новую начинаем с изменённой задачи.
+  // Перенос выбранного появления и всех последующих:
+  // старая серия обрезается, новая начинается с новой даты.
+  // Статусы и исключения будущих повторений также сдвигаются,
+  // чтобы они сохранились на соответствующих новых датах.
   Future<void> splitSeriesFromOccurrence(
     PlannerTask original,
     PlannerTask edited,
@@ -171,19 +172,34 @@ class TaskService {
       });
     }
 
-    // Сохраняем будущие исключения и статусы, если даты этих повторений
-    // остаются прежними. Если время изменилось, старые отметки не совпадут.
+    DateTime shiftFutureDate(DateTime date) {
+      return PlannerTask.shiftByCalendarDelta(
+        base: date,
+        from: occurrence,
+        to: edited.dateTime,
+      );
+    }
+
     final completedFuture = original.completedOccurrences
         .where((date) => !date.isBefore(occurrence))
+        .map(shiftFutureDate)
         .toList();
+
     if (edited.isCompleted &&
-        !completedFuture.any((date) => date.isAtSameMomentAs(edited.dateTime))) {
+        !completedFuture.any(
+          (date) => date.isAtSameMomentAs(edited.dateTime),
+        )) {
       completedFuture.add(edited.dateTime);
     }
 
     final skippedFuture = original.skippedOccurrences
         .where((date) => !date.isBefore(occurrence))
+        .map(shiftFutureDate)
         .toList();
+
+    final shiftedEndDate = original.recurrenceEndDate == null
+        ? null
+        : shiftFutureDate(original.recurrenceEndDate!);
 
     final newSeries = PlannerTask(
       dateTime: edited.dateTime,
@@ -205,7 +221,9 @@ class TaskService {
       skippedOccurrences: edited.repeatType == TaskRepeatType.none
           ? const []
           : skippedFuture,
-      recurrenceEndDate: original.recurrenceEndDate,
+      recurrenceEndDate: edited.repeatType == TaskRepeatType.none
+          ? null
+          : shiftedEndDate,
     );
 
     batch.set(newSeriesRef, newSeries.toMap());

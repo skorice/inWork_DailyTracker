@@ -17,6 +17,7 @@ dependencies:
   flutter_timezone: ^5.1.1
   timezone: ^0.11.2
   shared_preferences: ^2.5.6
+  launch_at_startup: ^0.5.1
 
 dev_dependencies:
   flutter_test:
@@ -29,6 +30,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/dailytracker_logo.png
+
 msix_config:
   display_name: DailyTracker
   publisher_display_name: DailyTracker
@@ -36,7 +38,10 @@ msix_config:
   msix_version: 1.0.0.0
   logo_path: assets/images/dailytracker_logo.png
   capabilities: internetClient
-  
+  output_path: build/msix
+  output_name: DailyTracker
+  install_certificate: false
+
 flutter_launcher_icons:
   android: true
   image_path_android: "assets/images/dailytracker_android_icon.png"

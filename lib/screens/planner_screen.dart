@@ -14,6 +14,7 @@ import 'movies_screen.dart';
 import 'recepies_screen.dart';
 import 'series_screen.dart';
 import 'shopping_screen.dart';
+import 'settings_screen.dart';
 
 // Названия дней и месяцев на русском языке.
 const List<String> _weekdays = [
@@ -87,6 +88,9 @@ class _PlannerScreenState extends State<PlannerScreen> {
   // Какое представление выбрано на узком экране.
   PlannerMobileView _mobileView = PlannerMobileView.today;
 
+  // Какие категории задач отображать. По умолчанию включены все.
+  final Set<String> _visibleOwners = {'Кора', 'Юкич', 'Оба'};
+
   // Понедельник выбранной недели. По умолчанию открывается текущая неделя.
   late DateTime _selectedWeekStart;
   bool _existingNotificationPermissionChecked = false;
@@ -123,18 +127,12 @@ class _PlannerScreenState extends State<PlannerScreen> {
   }
 
   Future<void> _confirmSignOut() async {
-    final user = FirebaseAuth.instance.currentUser;
-    final isWindows =
-        !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
-
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Выйти из аккаунта?'),
-        content: Text(
-          isWindows
-              ? 'Вы выйдете из текущего аккаунта. В этой Windows-сборке без MSIX уже запланированные напоминания нельзя гарантированно отменить, поэтому отдельные старые уведомления ещё могут появиться.'
-              : 'Вы выйдете из аккаунта ${user?.email ?? ''}. Для продолжения потребуется войти снова.',
+        content: const Text(
+          'Вы выйдете из текущего аккаунта. Для продолжения потребуется войти снова.',
         ),
         actions: [
           TextButton(
@@ -454,9 +452,196 @@ class _PlannerScreenState extends State<PlannerScreen> {
     );
   }
 
-  // Получаем обычные задачи и виртуальные экземпляры повторяющихся задач.
+  // Включает или отключает отображение категории задач.
+  void _toggleOwnerFilter(String owner) {
+    setState(() {
+      if (_visibleOwners.contains(owner)) {
+        _visibleOwners.remove(owner);
+      } else {
+        _visibleOwners.add(owner);
+      }
+    });
+  }
+
+  Widget _ownerFilterButton(String owner) {
+    final isSelected = _visibleOwners.contains(owner);
+
+    return FilterChip(
+      label: Text(owner == 'Оба' ? 'Общие' : owner),
+      selected: isSelected,
+      onSelected: (_) => _toggleOwnerFilter(owner),
+      showCheckmark: true,
+      checkmarkColor: const Color(0xFF181622),
+      selectedColor: const Color(0xFFB8ACFF),
+      backgroundColor: const Color(0xFF191A22),
+      side: BorderSide(
+        color: isSelected
+            ? const Color(0xFFB8ACFF)
+            : const Color(0xFF353641),
+      ),
+      labelStyle: TextStyle(
+        color: isSelected
+            ? const Color(0xFF181622)
+            : const Color(0xFFD6D6E0),
+        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+      ),
+    );
+  }
+
+  Widget _buildAssigneeFilters() {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(right: 4),
+            child: Text(
+              'Задачи:',
+              style: TextStyle(
+                color: Color(0xFF9B9BAA),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          _ownerFilterButton('Кора'),
+          _ownerFilterButton('Юкич'),
+          _ownerFilterButton('Оба'),
+        ],
+      ),
+    );
+  }
+
+  // Получаем задачи на день с учётом выбранных фильтров.
   List<PlannerTask> _tasksForDay(DateTime date) {
-    return TaskRecurrence.occurrencesForDay(_tasks, date);
+    final occurrences = TaskRecurrence.occurrencesForDay(_tasks, date);
+
+    return occurrences
+        .where((task) => _visibleOwners.contains(task.owner))
+        .toList();
+  }
+
+  // Перетаскивание задачи на другую дату недели.
+  Future<void> _moveTaskToDate(PlannerTask task, DateTime targetDate) async {
+    final oldDateTime = task.scheduledDateTime;
+    final newDateTime = DateTime(
+      targetDate.year,
+      targetDate.month,
+      targetDate.day,
+      oldDateTime.hour,
+      oldDateTime.minute,
+      oldDateTime.second,
+      oldDateTime.millisecond,
+      oldDateTime.microsecond,
+    );
+
+    if (oldDateTime.year == newDateTime.year &&
+        oldDateTime.month == newDateTime.month &&
+        oldDateTime.day == newDateTime.day) {
+      return;
+    }
+
+    final dayDifference = DateTime(
+      newDateTime.year,
+      newDateTime.month,
+      newDateTime.day,
+    ).difference(DateTime(
+      oldDateTime.year,
+      oldDateTime.month,
+      oldDateTime.day,
+    )).inDays;
+
+    final oldReminder = task.scheduledReminderAt;
+    final newReminder = oldReminder == null
+        ? null
+        : PlannerTask.shiftByCalendarDelta(
+            base: oldReminder,
+            from: oldDateTime,
+            to: newDateTime,
+          );
+
+    final editedTask = PlannerTask(
+      id: task.id,
+      dateTime: newDateTime,
+      title: task.title,
+      description: task.description,
+      owner: task.owner,
+      color: task.color,
+      isImportant: task.isImportant,
+      isCompleted: task.isCompleted,
+      notificationEnabled: task.notificationEnabled,
+      reminderAt: newReminder,
+      repeatType: task.repeatType,
+      repeatInterval: task.repeatInterval,
+      completedOccurrences: task.completedOccurrences,
+      skippedOccurrences: task.skippedOccurrences,
+      recurrenceEndDate: task.recurrenceEndDate,
+    );
+
+    _SeriesAction? scope;
+
+    if (task.repeatType != TaskRepeatType.none) {
+      scope = await _askSeriesAction(
+        title: 'Перенести повторяющуюся задачу?',
+        message:
+            '«${task.title}»\\n\\n'
+            'Было: ${_formatFullDate(oldDateTime)} в ${_formatTime(oldDateTime)}\\n'
+            'Станет: ${_formatFullDate(newDateTime)} в ${_formatTime(newDateTime)}\\n\\n'
+            'Сдвиг: ${dayDifference > 0 ? '+' : ''}$dayDifference дн.\\n'
+            'Если выбрать «Это и последующие», все будущие даты серии тоже сдвинутся на '
+            '${dayDifference > 0 ? '+' : ''}$dayDifference дн. Предыдущие повторения останутся без изменений.',
+        onlyThisLabel: 'Только это',
+        followingLabel: 'Это и последующие',
+      );
+
+      if (!mounted || scope == null) return;
+    } else {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Перенести задачу?'),
+          content: Text(
+            '«${task.title}»\\n\\n'
+            'Было: ${_formatFullDate(oldDateTime)} в ${_formatTime(oldDateTime)}\\n'
+            'Станет: ${_formatFullDate(newDateTime)} в ${_formatTime(newDateTime)}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Перенести'),
+            ),
+          ],
+        ),
+      );
+
+      if (!mounted || confirmed != true) return;
+    }
+
+    try {
+      if (task.repeatType == TaskRepeatType.none) {
+        await _taskService.updateTask(editedTask);
+      } else if (scope == _SeriesAction.onlyThis) {
+        await _taskService.replaceOccurrenceWithOneOff(task, editedTask);
+      } else {
+        await _taskService.splitSeriesFromOccurrence(task, editedTask);
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Задача перенесена')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Ошибка переноса задачи: $error')),
+      );
+    }
   }
 
   // Спрашиваем, к какой части серии применить действие.
@@ -1204,11 +1389,18 @@ class _PlannerScreenState extends State<PlannerScreen> {
 
     // Если выбрали план.
     if (_activeSection == 'План') {
-      if (isCompact) {
-        return _buildMobilePlanner();
-      } else {
-        return _buildDesktopWeek();
-      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildAssigneeFilters(),
+          const SizedBox(height: 12),
+          Expanded(
+            child: isCompact
+                ? _buildMobilePlanner()
+                : _buildDesktopWeek(),
+          ),
+        ],
+      );
     }
 
     // Если выбрали закупку.
@@ -1224,6 +1416,14 @@ class _PlannerScreenState extends State<PlannerScreen> {
 
     // Для остальных разделов пока показываем заглушку.
     return _buildPlaceholder();
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const SettingsScreen(),
+      ),
+    );
   }
 
   // Верхняя часть страницы: название и дата.
@@ -1287,6 +1487,22 @@ class _PlannerScreenState extends State<PlannerScreen> {
             ),
           ),
 
+        IconButton(
+          tooltip: 'Настройки',
+          onPressed: _openSettings,
+          icon: const Icon(
+            Icons.settings_outlined,
+            color: Color(0xFFB8ACFF),
+          ),
+          style: IconButton.styleFrom(
+            backgroundColor: const Color(0xFF191A22),
+            side: const BorderSide(color: Color(0xFF2D2E39)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            padding: const EdgeInsets.all(12),
+          ),
+        ),
         const SizedBox(width: 10),
         _buildAccountMenu(compact: isCompact),
       ],
@@ -1370,6 +1586,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                     isToday: _isToday(date),
                     onTaskTap: _showTaskDetails,
                     onTaskCompletedChange: _toggleTaskCompleted,
+                    onTaskDropped: (task) => _moveTaskToDate(task, date),
                   ),
                 ),
               );
@@ -1532,6 +1749,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
           isToday: _isToday(date),
           onTaskTap: _showTaskDetails,
           onTaskCompletedChange: _toggleTaskCompleted,
+          onTaskDropped: (task) => _moveTaskToDate(task, date),
         );
       },
     );
@@ -1606,6 +1824,7 @@ class _DayColumn extends StatelessWidget {
     required this.isToday,
     required this.onTaskTap,
     required this.onTaskCompletedChange,
+    required this.onTaskDropped,
   });
 
   final DateTime date;
@@ -1613,12 +1832,18 @@ class _DayColumn extends StatelessWidget {
   final bool isToday;
   final ValueChanged<PlannerTask> onTaskTap;
   final ValueChanged<PlannerTask> onTaskCompletedChange;
+  final ValueChanged<PlannerTask> onTaskDropped;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return DragTarget<PlannerTask>(
+      onWillAcceptWithDetails: (details) => details.data.id != null,
+      onAcceptWithDetails: (details) => onTaskDropped(details.data),
+      builder: (context, candidateData, rejectedData) => Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF171820),
+        color: candidateData.isNotEmpty
+            ? const Color(0xFF242333)
+            : const Color(0xFF171820),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isToday ? const Color(0xFF9B8CFF) : const Color(0xFF2A2B35),
@@ -1691,7 +1916,7 @@ class _DayColumn extends StatelessWidget {
                       children: tasks.map((task) {
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 7),
-                          child: _TaskCard(
+                          child: _DraggableTaskCard(
                             task: task,
                             compact: true,
                             onTap: () => onTaskTap(task),
@@ -1705,6 +1930,7 @@ class _DayColumn extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 }
@@ -1717,6 +1943,7 @@ class _MobileDayCard extends StatelessWidget {
     required this.isToday,
     required this.onTaskTap,
     required this.onTaskCompletedChange,
+    required this.onTaskDropped,
   });
 
   final DateTime date;
@@ -1724,10 +1951,14 @@ class _MobileDayCard extends StatelessWidget {
   final bool isToday;
   final ValueChanged<PlannerTask> onTaskTap;
   final ValueChanged<PlannerTask> onTaskCompletedChange;
+  final ValueChanged<PlannerTask> onTaskDropped;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return DragTarget<PlannerTask>(
+      onWillAcceptWithDetails: (details) => details.data.id != null,
+      onAcceptWithDetails: (details) => onTaskDropped(details.data),
+      builder: (context, candidateData, rejectedData) => Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: const Color(0xFF191A22),
@@ -1775,7 +2006,7 @@ class _MobileDayCard extends StatelessWidget {
             ...tasks.map(
               (task) => Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: _TaskCard(
+                child: _DraggableTaskCard(
                   task: task,
                   compact: false,
                   onTap: () => onTaskTap(task),
@@ -1784,6 +2015,56 @@ class _MobileDayCard extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    ),
+    );
+  }
+}
+
+// Перетаскивание начинается долгим нажатием, обычное нажатие открывает задачу.
+class _DraggableTaskCard extends StatelessWidget {
+  const _DraggableTaskCard({
+    required this.task,
+    required this.compact,
+    required this.onTap,
+    required this.onToggleCompleted,
+  });
+
+  final PlannerTask task;
+  final bool compact;
+  final VoidCallback onTap;
+  final VoidCallback onToggleCompleted;
+
+  @override
+  Widget build(BuildContext context) {
+    return LongPressDraggable<PlannerTask>(
+      data: task,
+      feedback: Material(
+        color: Colors.transparent,
+        child: SizedBox(
+          width: compact ? 170 : 260,
+          child: _TaskCard(
+            task: task,
+            compact: compact,
+            onTap: () {},
+            onToggleCompleted: () {},
+          ),
+        ),
+      ),
+      childWhenDragging: Opacity(
+        opacity: 0.3,
+        child: _TaskCard(
+          task: task,
+          compact: compact,
+          onTap: onTap,
+          onToggleCompleted: onToggleCompleted,
+        ),
+      ),
+      child: _TaskCard(
+        task: task,
+        compact: compact,
+        onTap: onTap,
+        onToggleCompleted: onToggleCompleted,
       ),
     );
   }

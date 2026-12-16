@@ -14,27 +14,22 @@ class TaskForm extends StatefulWidget {
 }
 
 class _TaskFormState extends State<TaskForm> {
-  // Контроллеры текстовых полей.
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
   final TextEditingController _repeatIntervalController =
       TextEditingController(text: '2');
 
-  // Дата и время самой задачи.
   DateTime _selectedDate = DateTime.now();
   TimeOfDay _selectedTime = TimeOfDay.now();
 
-  // Настройки напоминания.
   bool _notificationEnabled = false;
   DateTime? _reminderAt;
 
-  // Исполнитель, цвет и важность.
   String _selectedOwner = 'Оба';
   Color _selectedColor = const Color(0xFFB8ACFF);
   bool _isImportant = false;
   String? _validationMessage;
 
-  // Настройки повторения.
   TaskRepeatType _selectedRepeatType = TaskRepeatType.none;
 
   @override
@@ -48,8 +43,6 @@ class _TaskFormState extends State<TaskForm> {
     _descriptionController.text = task.description;
     _repeatIntervalController.text = task.repeatInterval.toString();
 
-    // При редактировании повторяющейся задачи используем дату
-    // конкретного экземпляра, открытого в календаре.
     final initialDateTime = task.scheduledDateTime;
 
     _selectedDate = DateTime(
@@ -57,6 +50,7 @@ class _TaskFormState extends State<TaskForm> {
       initialDateTime.month,
       initialDateTime.day,
     );
+
     _selectedTime = TimeOfDay.fromDateTime(initialDateTime);
 
     _notificationEnabled = task.notificationEnabled;
@@ -67,66 +61,6 @@ class _TaskFormState extends State<TaskForm> {
     _selectedRepeatType = task.repeatType;
   }
 
-  // Расширенная палитра: 40 цветов.
-  static const List<Color> _availableColors = [
-    // Фиолетовые
-    Color(0xFFB8ACFF),
-    Color(0xFF9B8CFF),
-    Color(0xFF8068E8),
-    Color(0xFF6847C7),
-    Color(0xFFD6B4FF),
-
-    // Розовые
-    Color(0xFFFF91B5),
-    Color(0xFFFF6F9F),
-    Color(0xFFE85D8F),
-    Color(0xFFFFB6C8),
-    Color(0xFFD98ACB),
-
-    // Красные
-    Color(0xFFFF8A80),
-    Color(0xFFE85D5D),
-    Color(0xFFCC4545),
-    Color(0xFFFFB0A8),
-    Color(0xFFB85C70),
-
-    // Оранжевые
-    Color(0xFFFFC078),
-    Color(0xFFFFA45B),
-    Color(0xFFE88743),
-    Color(0xFFFFD19A),
-    Color(0xFFC87945),
-
-    // Жёлтые
-    Color(0xFFFFE082),
-    Color(0xFFF4D35E),
-    Color(0xFFD6BD48),
-    Color(0xFFFFE9A8),
-    Color(0xFFB8A64D),
-
-    // Зелёные
-    Color(0xFF78DCCB),
-    Color(0xFF42BFA8),
-    Color(0xFF4CAF80),
-    Color(0xFF83C96B),
-    Color(0xFFB4D986),
-
-    // Голубые и синие
-    Color(0xFF83B8FF),
-    Color(0xFF5598F0),
-    Color(0xFF3975CC),
-    Color(0xFF73D4E8),
-    Color(0xFF4AA6B8),
-
-    // Нейтральные
-    Color(0xFFB0BEC5),
-    Color(0xFF90A4AE),
-    Color(0xFF9E9E9E),
-    Color(0xFFBCAAA4),
-    Color(0xFF8D8296),
-  ];
-
-  // Объединяем выбранную дату и время задачи.
   DateTime get _taskDateTime {
     return DateTime(
       _selectedDate.year,
@@ -137,8 +71,6 @@ class _TaskFormState extends State<TaskForm> {
     );
   }
 
-  // Если пользователь не выбрал напоминание вручную,
-  // предлагаем время за 15 минут до задачи.
   DateTime get _effectiveReminderAt {
     return _reminderAt ??
         _taskDateTime.subtract(const Duration(minutes: 15));
@@ -152,8 +84,6 @@ class _TaskFormState extends State<TaskForm> {
     super.dispose();
   }
 
-  // Меняем дату или время задачи и сдвигаем напоминание
-  // на такую же величину, чтобы оно осталось привязано к задаче.
   void _updateTaskDateTime(DateTime newDateTime) {
     final previousDateTime = _taskDateTime;
 
@@ -172,11 +102,11 @@ class _TaskFormState extends State<TaskForm> {
         newDateTime.month,
         newDateTime.day,
       );
+
       _selectedTime = TimeOfDay.fromDateTime(newDateTime);
     });
   }
 
-  // Выбор даты задачи.
   Future<void> _selectDate() async {
     final DateTime? pickedDate = await showDatePicker(
       context: context,
@@ -198,7 +128,6 @@ class _TaskFormState extends State<TaskForm> {
     );
   }
 
-  // Выбор времени задачи в 24-часовом формате.
   Future<void> _selectTime() async {
     final TimeOfDay? pickedTime = await showTimePicker(
       context: context,
@@ -226,7 +155,6 @@ class _TaskFormState extends State<TaskForm> {
     );
   }
 
-  // Выбор даты напоминания.
   Future<void> _selectReminderDate() async {
     final currentReminder = _effectiveReminderAt;
 
@@ -250,7 +178,6 @@ class _TaskFormState extends State<TaskForm> {
     });
   }
 
-  // Выбор времени напоминания в 24-часовом формате.
   Future<void> _selectReminderTime() async {
     final currentReminder = _effectiveReminderAt;
 
@@ -280,7 +207,6 @@ class _TaskFormState extends State<TaskForm> {
     });
   }
 
-  // Форматирование даты для кнопок.
   String _formatDate(DateTime date) {
     final day = date.day.toString().padLeft(2, '0');
     final month = date.month.toString().padLeft(2, '0');
@@ -288,12 +214,28 @@ class _TaskFormState extends State<TaskForm> {
     return '$day.$month.${date.year}';
   }
 
-  // Форматирование времени для кнопок.
   String _formatTime(TimeOfDay time) {
     final hour = time.hour.toString().padLeft(2, '0');
     final minute = time.minute.toString().padLeft(2, '0');
 
     return '$hour:$minute';
+  }
+
+  String _colorToHex(Color color) {
+    return '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+  }
+
+  Future<void> _openColorPicker() async {
+    final color = await ColorPickerDialog.show(
+      context,
+      initialColor: _selectedColor,
+    );
+
+    if (!mounted || color == null) return;
+
+    setState(() {
+      _selectedColor = color;
+    });
   }
 
   void _saveTask() {
@@ -433,8 +375,6 @@ class _TaskFormState extends State<TaskForm> {
               },
             ),
 
-            // Дата и время напоминания показываются,
-            // только если переключатель включён.
             if (_notificationEnabled) ...[
               Row(
                 children: [
@@ -518,7 +458,7 @@ class _TaskFormState extends State<TaskForm> {
               },
             ),
 
-            // Числовой интервал нужен только для вариантов с N.
+            // Интервал повторения.
             if (_selectedRepeatType == TaskRepeatType.everyNDays ||
                 _selectedRepeatType == TaskRepeatType.everyNWeeks ||
                 _selectedRepeatType == TaskRepeatType.everyNHours) ...[
@@ -561,7 +501,7 @@ class _TaskFormState extends State<TaskForm> {
 
             const SizedBox(height: 20),
 
-            // Подпись палитры.
+            // Выбор цвета задачи.
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
@@ -572,72 +512,60 @@ class _TaskFormState extends State<TaskForm> {
 
             const SizedBox(height: 12),
 
-                       // Палитра цветов.
-           
-            // Палитра цветов.
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFF191A22),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: const Color(0xFF353641),
+            InkWell(
+              onTap: _openColorPicker,
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF191A22),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFF353641),
+                  ),
                 ),
-              ),
-              child: Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: _availableColors.map((color) {
-                  final isSelected = _selectedColor == color;
-
-                  return Tooltip(
-                    message:
-                        '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}',
-                    child: InkWell(
-                      onTap: () {
-                        setState(() {
-                          _selectedColor = color;
-                        });
-                      },
-                      borderRadius: BorderRadius.circular(30),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 150),
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: color,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: isSelected
-                                ? Colors.white
-                                : Colors.transparent,
-                            width: 3,
-                          ),
-                          boxShadow: isSelected
-                              ? [
-                                  BoxShadow(
-                                    color: color.withValues(alpha: 0.45),
-                                    blurRadius: 9,
-                                    spreadRadius: 2,
-                                  ),
-                                ]
-                              : null,
-                        ),
-                        child: isSelected
-                            ? const Icon(
-                                Icons.check_rounded,
-                                color: Color(0xFF181622),
-                                size: 19,
-                              )
-                            : null,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: _selectedColor,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.white24),
                       ),
                     ),
-                  );
-                }).toList(),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Выбрать цвет',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _colorToHex(_selectedColor),
+                            style: const TextStyle(
+                              color: Color(0xFF9B9BAA),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.palette_outlined,
+                      color: Color(0xFFB8ACFF),
+                    ),
+                  ],
+                ),
               ),
             ),
-
 
             const SizedBox(height: 12),
 
@@ -653,9 +581,9 @@ class _TaskFormState extends State<TaskForm> {
                 });
               },
             ),
+
             if (_validationMessage != null) ...[
               const SizedBox(height: 10),
-
               Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
@@ -677,11 +605,210 @@ class _TaskFormState extends State<TaskForm> {
           },
           child: const Text('Закрыть'),
         ),
-
         FilledButton.icon(
           onPressed: _saveTask,
           icon: const Icon(Icons.add),
           label: Text(widget.initialTask == null ? 'Создать' : 'Сохранить'),
+        ),
+      ],
+    );
+  }
+}
+
+// ============================================================
+// Окно выбора произвольного цвета
+// ============================================================
+
+class ColorPickerDialog extends StatefulWidget {
+  const ColorPickerDialog({
+    super.key,
+    required this.initialColor,
+  });
+
+  final Color initialColor;
+
+  static Future<Color?> show(
+    BuildContext context, {
+    required Color initialColor,
+  }) {
+    return showDialog<Color>(
+      context: context,
+      builder: (_) => ColorPickerDialog(
+        initialColor: initialColor,
+      ),
+    );
+  }
+
+  @override
+  State<ColorPickerDialog> createState() => _ColorPickerDialogState();
+}
+
+class _ColorPickerDialogState extends State<ColorPickerDialog> {
+  late HSVColor _selectedColor;
+  late TextEditingController _hexController;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _selectedColor = HSVColor.fromColor(widget.initialColor);
+
+    _hexController = TextEditingController(
+      text: _toHex(widget.initialColor),
+    );
+  }
+
+  @override
+  void dispose() {
+    _hexController.dispose();
+    super.dispose();
+  }
+
+  Color get _color => _selectedColor.toColor();
+
+  String _toHex(Color color) {
+    return '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+  }
+
+  void _updateColor(HSVColor color) {
+    setState(() {
+      _selectedColor = color;
+      _hexController.text = _toHex(color.toColor());
+    });
+  }
+
+  void _updateHex(String value) {
+    final hex = value.trim().replaceAll('#', '');
+
+    if (hex.length != 6) return;
+
+    final parsed = int.tryParse(hex, radix: 16);
+
+    if (parsed == null) return;
+
+    setState(() {
+      _selectedColor = HSVColor.fromColor(
+        Color(0xFF000000 | parsed),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hueColor = HSVColor.fromAHSV(
+      1,
+      _selectedColor.hue,
+      1,
+      1,
+    ).toColor();
+
+    return AlertDialog(
+      backgroundColor: const Color(0xFF25262F),
+      title: const Text('Выбор цвета'),
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Предварительный просмотр.
+              Container(
+                height: 70,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: _color,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.white24),
+                ),
+              ),
+
+              const SizedBox(height: 22),
+
+              // Оттенок.
+              const Text('Оттенок'),
+              SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 14,
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 9,
+                  ),
+                ),
+                child: Slider(
+                  min: 0,
+                  max: 360,
+                  value: _selectedColor.hue,
+                  activeColor: hueColor,
+                  inactiveColor: Colors.grey,
+                  onChanged: (value) {
+                    _updateColor(
+                      _selectedColor.withHue(value),
+                    );
+                  },
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              // Насыщенность.
+              const Text('Насыщенность'),
+              Slider(
+                min: 0,
+                max: 1,
+                value: _selectedColor.saturation,
+                activeColor: hueColor,
+                onChanged: (value) {
+                  _updateColor(
+                    _selectedColor.withSaturation(value),
+                  );
+                },
+              ),
+
+              const SizedBox(height: 8),
+
+              // Яркость.
+              const Text('Яркость'),
+              Slider(
+                min: 0,
+                max: 1,
+                value: _selectedColor.value,
+                activeColor: hueColor,
+                onChanged: (value) {
+                  _updateColor(
+                    _selectedColor.withValue(value),
+                  );
+                },
+              ),
+
+              const SizedBox(height: 14),
+
+              // HEX-код.
+              const Text('HEX-код'),
+              const SizedBox(height: 8),
+
+              TextField(
+                controller: _hexController,
+                maxLength: 7,
+                decoration: const InputDecoration(
+                  counterText: '',
+                  hintText: '#B8ACFF',
+                  prefixIcon: Icon(Icons.tag),
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: _updateHex,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Отмена'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _color),
+          child: const Text('Выбрать'),
         ),
       ],
     );

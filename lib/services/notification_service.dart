@@ -375,6 +375,7 @@ debugPrint('[NOTIFY] Владелец=${owner ?? "НЕ НАЙДЕН"}');
               _channelId,
               'Напоминания о задачах',
               channelDescription: 'Напоминания из общего ежедневника',
+              icon: 'ic_stat_notification',
               importance: Importance.max,
               priority: Priority.high,
               playSound: true,

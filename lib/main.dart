@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
-import 'screens/auth_gate.dart';
 import 'package:firebase_core/firebase_core.dart';
+
 import 'firebase_options.dart';
+import 'screens/auth_gate.dart';
+import 'services/startup_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Настраиваем автозапуск только для Windows.
+  StartupService.initialize();
 
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
@@ -21,8 +26,6 @@ class DailyTrackerApp extends StatelessWidget {
     return MaterialApp(
       title: 'Наш ежедневник',
       debugShowCheckedModeBanner: false,
-
-      // Общая цветовая схема приложения.
       theme: ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: const Color(0xFF101116),
@@ -35,8 +38,6 @@ class DailyTrackerApp extends StatelessWidget {
           onPrimary: const Color(0xFF181622),
         ),
       ),
-
-      // Экран, который открывается при запуске.
       home: const AuthGate(),
     );
   }
