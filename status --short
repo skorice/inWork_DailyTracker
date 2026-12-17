@@ -1,0 +1,16 @@
+warning: in the working copy of 'android/app/src/main/res/drawable/ic_stat_notification.xml', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/screens/planner_screen.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/services/notification_service.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/services/task_service.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/widgets/task_form.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'pubspec.lock', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'pubspec.yaml', LF will be replaced by CRLF the next time Git touches it
+ .../src/main/res/drawable/ic_stat_notification.xml |   4 [32m+[m[31m-[m
+ lib/main.dart                                      |  13 [32m+[m[31m-[m
+ lib/screens/planner_screen.dart                    | 321 [32m+++++++++++++++[m[31m-[m
+ lib/services/notification_service.dart             |   1 [32m+[m
+ lib/services/task_service.dart                     |  32 [32m+[m[31m-[m
+ lib/widgets/task_form.dart                         | 413 [32m++++++++++++++[m[31m-------[m
+ pubspec.lock                                       |  24 [32m++[m
+ pubspec.yaml                                       |  10 [32m+[m[31m-[m
+ 8 files changed, 639 insertions(+), 179 deletions(-)

@@ -88,7 +88,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
   // Какое представление выбрано на узком экране.
   PlannerMobileView _mobileView = PlannerMobileView.today;
 
-  // Какие категории задач отображать. По умолчанию включены все.
+  // Фильтры исполнителей. По умолчанию отображаются все задачи.
   final Set<String> _visibleOwners = {'Кора', 'Юкич', 'Оба'};
 
   // Понедельник выбранной недели. По умолчанию открывается текущая неделя.
@@ -127,12 +127,18 @@ class _PlannerScreenState extends State<PlannerScreen> {
   }
 
   Future<void> _confirmSignOut() async {
+    final user = FirebaseAuth.instance.currentUser;
+    final isWindows =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Выйти из аккаунта?'),
-        content: const Text(
-          'Вы выйдете из текущего аккаунта. Для продолжения потребуется войти снова.',
+        content: Text(
+          isWindows
+              ? 'Вы выйдете из текущего аккаунта. В этой Windows-сборке без MSIX уже запланированные напоминания нельзя гарантированно отменить, поэтому отдельные старые уведомления ещё могут появиться.'
+              : 'Вы выйдете из аккаунта ${user?.email ?? ''}. Для продолжения потребуется войти снова.',
         ),
         actions: [
           TextButton(
@@ -465,7 +471,6 @@ class _PlannerScreenState extends State<PlannerScreen> {
 
   Widget _ownerFilterButton(String owner) {
     final isSelected = _visibleOwners.contains(owner);
-
     return FilterChip(
       label: Text(owner == 'Оба' ? 'Общие' : owner),
       selected: isSelected,
@@ -475,40 +480,46 @@ class _PlannerScreenState extends State<PlannerScreen> {
       selectedColor: const Color(0xFFB8ACFF),
       backgroundColor: const Color(0xFF191A22),
       side: BorderSide(
-        color: isSelected
-            ? const Color(0xFFB8ACFF)
-            : const Color(0xFF353641),
+        color: isSelected ? const Color(0xFFB8ACFF) : const Color(0xFF353641),
       ),
       labelStyle: TextStyle(
-        color: isSelected
-            ? const Color(0xFF181622)
-            : const Color(0xFFD6D6E0),
+        color: isSelected ? const Color(0xFF181622) : const Color(0xFFD6D6E0),
         fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
       ),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
   }
 
-  Widget _buildAssigneeFilters() {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
+  // Компактная строка фильтров для мобильного и широкого экранов.
+  Widget _buildAssigneeFilters({bool compact = false}) {
+    return SizedBox(
+      height: compact ? 42 : 48,
+      child: Row(
         children: [
-          const Padding(
-            padding: EdgeInsets.only(right: 4),
-            child: Text(
-              'Задачи:',
-              style: TextStyle(
-                color: Color(0xFF9B9BAA),
-                fontWeight: FontWeight.w600,
+          Text(
+            'Задачи:',
+            style: TextStyle(
+              color: const Color(0xFF9B9BAA),
+              fontWeight: FontWeight.w600,
+              fontSize: compact ? 12 : 14,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _ownerFilterButton('Кора'),
+                  const SizedBox(width: 6),
+                  _ownerFilterButton('Юкич'),
+                  const SizedBox(width: 6),
+                  _ownerFilterButton('Оба'),
+                ],
               ),
             ),
           ),
-          _ownerFilterButton('Кора'),
-          _ownerFilterButton('Юкич'),
-          _ownerFilterButton('Оба'),
         ],
       ),
     );
@@ -516,132 +527,10 @@ class _PlannerScreenState extends State<PlannerScreen> {
 
   // Получаем задачи на день с учётом выбранных фильтров.
   List<PlannerTask> _tasksForDay(DateTime date) {
-    final occurrences = TaskRecurrence.occurrencesForDay(_tasks, date);
-
-    return occurrences
-        .where((task) => _visibleOwners.contains(task.owner))
-        .toList();
-  }
-
-  // Перетаскивание задачи на другую дату недели.
-  Future<void> _moveTaskToDate(PlannerTask task, DateTime targetDate) async {
-    final oldDateTime = task.scheduledDateTime;
-    final newDateTime = DateTime(
-      targetDate.year,
-      targetDate.month,
-      targetDate.day,
-      oldDateTime.hour,
-      oldDateTime.minute,
-      oldDateTime.second,
-      oldDateTime.millisecond,
-      oldDateTime.microsecond,
-    );
-
-    if (oldDateTime.year == newDateTime.year &&
-        oldDateTime.month == newDateTime.month &&
-        oldDateTime.day == newDateTime.day) {
-      return;
-    }
-
-    final dayDifference = DateTime(
-      newDateTime.year,
-      newDateTime.month,
-      newDateTime.day,
-    ).difference(DateTime(
-      oldDateTime.year,
-      oldDateTime.month,
-      oldDateTime.day,
-    )).inDays;
-
-    final oldReminder = task.scheduledReminderAt;
-    final newReminder = oldReminder == null
-        ? null
-        : PlannerTask.shiftByCalendarDelta(
-            base: oldReminder,
-            from: oldDateTime,
-            to: newDateTime,
-          );
-
-    final editedTask = PlannerTask(
-      id: task.id,
-      dateTime: newDateTime,
-      title: task.title,
-      description: task.description,
-      owner: task.owner,
-      color: task.color,
-      isImportant: task.isImportant,
-      isCompleted: task.isCompleted,
-      notificationEnabled: task.notificationEnabled,
-      reminderAt: newReminder,
-      repeatType: task.repeatType,
-      repeatInterval: task.repeatInterval,
-      completedOccurrences: task.completedOccurrences,
-      skippedOccurrences: task.skippedOccurrences,
-      recurrenceEndDate: task.recurrenceEndDate,
-    );
-
-    _SeriesAction? scope;
-
-    if (task.repeatType != TaskRepeatType.none) {
-      scope = await _askSeriesAction(
-        title: 'Перенести повторяющуюся задачу?',
-        message:
-            '«${task.title}»\\n\\n'
-            'Было: ${_formatFullDate(oldDateTime)} в ${_formatTime(oldDateTime)}\\n'
-            'Станет: ${_formatFullDate(newDateTime)} в ${_formatTime(newDateTime)}\\n\\n'
-            'Сдвиг: ${dayDifference > 0 ? '+' : ''}$dayDifference дн.\\n'
-            'Если выбрать «Это и последующие», все будущие даты серии тоже сдвинутся на '
-            '${dayDifference > 0 ? '+' : ''}$dayDifference дн. Предыдущие повторения останутся без изменений.',
-        onlyThisLabel: 'Только это',
-        followingLabel: 'Это и последующие',
-      );
-
-      if (!mounted || scope == null) return;
-    } else {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Перенести задачу?'),
-          content: Text(
-            '«${task.title}»\\n\\n'
-            'Было: ${_formatFullDate(oldDateTime)} в ${_formatTime(oldDateTime)}\\n'
-            'Станет: ${_formatFullDate(newDateTime)} в ${_formatTime(newDateTime)}',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Отмена'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Перенести'),
-            ),
-          ],
-        ),
-      );
-
-      if (!mounted || confirmed != true) return;
-    }
-
-    try {
-      if (task.repeatType == TaskRepeatType.none) {
-        await _taskService.updateTask(editedTask);
-      } else if (scope == _SeriesAction.onlyThis) {
-        await _taskService.replaceOccurrenceWithOneOff(task, editedTask);
-      } else {
-        await _taskService.splitSeriesFromOccurrence(task, editedTask);
-      }
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Задача перенесена')),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Ошибка переноса задачи: $error')),
-      );
-    }
+    return TaskRecurrence.occurrencesForDay(
+      _tasks,
+      date,
+    ).where((task) => _visibleOwners.contains(task.owner)).toList();
   }
 
   // Спрашиваем, к какой части серии применить действие.
@@ -677,19 +566,18 @@ class _PlannerScreenState extends State<PlannerScreen> {
   }
 
   // Открываем подробную информацию о выбранной задаче.
-    // Современное окно просмотра задачи.
+  // Современное окно просмотра задачи.
   Future<void> _showTaskDetails(PlannerTask task) async {
     final action = await showDialog<String>(
       context: context,
       builder: (dialogContext) {
         final reminderAt = task.scheduledReminderAt;
 
-        final reminderText =
-            task.notificationEnabled && reminderAt != null
-                ? '${_formatFullDate(reminderAt)} в ${_formatTime(reminderAt)}'
-                : task.notificationEnabled
-                    ? 'Включено'
-                    : 'Выключено';
+        final reminderText = task.notificationEnabled && reminderAt != null
+            ? '${_formatFullDate(reminderAt)} в ${_formatTime(reminderAt)}'
+            : task.notificationEnabled
+            ? 'Включено'
+            : 'Выключено';
 
         final accent = task.color;
 
@@ -801,9 +689,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                                         : const Color(0xFF777987),
                                   ),
                                   _detailChip(
-                                    task.isCompleted
-                                        ? 'Выполнена'
-                                        : 'В работе',
+                                    task.isCompleted ? 'Выполнена' : 'В работе',
                                     task.isCompleted
                                         ? const Color(0xFF78DCCB)
                                         : const Color(0xFF9B9BAA),
@@ -815,8 +701,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                         ),
                         IconButton(
                           tooltip: 'Закрыть',
-                          onPressed: () =>
-                              Navigator.of(dialogContext).pop(),
+                          onPressed: () => Navigator.of(dialogContext).pop(),
                           icon: const Icon(
                             Icons.close_rounded,
                             color: Color(0xFFB8B8C5),
@@ -877,9 +762,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                               child: infoCard(
                                 icon: Icons.calendar_month_rounded,
                                 label: 'Дата',
-                                value: _formatFullDate(
-                                  task.scheduledDateTime,
-                                ),
+                                value: _formatFullDate(task.scheduledDateTime),
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -887,9 +770,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                               child: infoCard(
                                 icon: Icons.access_time_rounded,
                                 label: 'Время',
-                                value: _formatTime(
-                                  task.scheduledDateTime,
-                                ),
+                                value: _formatTime(task.scheduledDateTime),
                               ),
                             ),
                           ],
@@ -925,8 +806,6 @@ class _PlannerScreenState extends State<PlannerScreen> {
                           label: 'Повторение',
                           value: _repeatDescription(task),
                         ),
-
-                        
                       ],
                     ),
                   ),
@@ -949,22 +828,19 @@ class _PlannerScreenState extends State<PlannerScreen> {
                           label: const Text('Удалить'),
                         ),
                         TextButton(
-                          onPressed: () =>
-                              Navigator.of(dialogContext).pop(),
+                          onPressed: () => Navigator.of(dialogContext).pop(),
                           child: const Text('Закрыть'),
                         ),
                         FilledButton.tonalIcon(
-                          onPressed: () => Navigator.of(dialogContext)
-                              .pop('toggleComplete'),
+                          onPressed: () =>
+                              Navigator.of(dialogContext).pop('toggleComplete'),
                           icon: Icon(
                             task.isCompleted
                                 ? Icons.undo_rounded
                                 : Icons.check_rounded,
                           ),
                           label: Text(
-                            task.isCompleted
-                                ? 'Вернуть в работу'
-                                : 'Выполнить',
+                            task.isCompleted ? 'Вернуть в работу' : 'Выполнить',
                           ),
                         ),
                         FilledButton.icon(
@@ -988,9 +864,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
 
     // Даём окну просмотра полностью закрыться
     // перед открытием следующего диалога.
-    await Future<void>.delayed(
-      const Duration(milliseconds: 250),
-    );
+    await Future<void>.delayed(const Duration(milliseconds: 250));
 
     if (!mounted) return;
 
@@ -1126,28 +1000,31 @@ class _PlannerScreenState extends State<PlannerScreen> {
   }
 
   // Редактирует обычную задачу или выбранную часть повторяющейся серии.
-  
+
   // Редактирует обычную задачу или выбранную часть повторяющейся серии.
   Future<void> _editTask(PlannerTask task) async {
-    
+    debugPrint('[EDIT] Начало редактирования: ${task.title}');
+
     _SeriesAction? scope;
 
     // Для повторяющихся задач сначала уточняем область изменений.
     if (task.repeatType != TaskRepeatType.none) {
-      
+      debugPrint('[EDIT] Запрашиваем область изменения серии');
+
       scope = await _askSeriesAction(
         title: 'Изменить повторяющуюся задачу?',
-        message:
-            'Изменить только это появление или продолжить с этого дня для всех следующих повторений?',
+        message: 'Изменить только это появление или продолжить с этого дня для всех следующих повторений?',
         onlyThisLabel: 'Только это повторение',
         followingLabel: 'Изменить с этого дня',
       );
 
       if (!mounted || scope == null) {
+        debugPrint('[EDIT] Выбор области отменён');
         return;
       }
     }
 
+    debugPrint('[EDIT] Открываем TaskForm');
 
     PlannerTask? updatedTask;
 
@@ -1157,21 +1034,24 @@ class _PlannerScreenState extends State<PlannerScreen> {
         useRootNavigator: true,
         barrierDismissible: false,
         builder: (dialogContext) {
-          return TaskForm(
-            key: UniqueKey(),
-            initialTask: task,
-          );
+          debugPrint('[EDIT] TaskForm построен');
+
+          return TaskForm(key: UniqueKey(), initialTask: task);
         },
       );
 
-    } catch (error) {
+      debugPrint(
+        '[EDIT] TaskForm закрыт. '
+        'Результат: ${updatedTask?.title ?? "отмена"}',
+      );
+    } catch (error, stackTrace) {
+      debugPrint('[EDIT] ОШИБКА ОТКРЫТИЯ: $error');
+      debugPrintStack(stackTrace: stackTrace);
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Ошибка открытия редактирования: $error'),
-        ),
+        SnackBar(content: Text('Ошибка открытия редактирования: $error')),
       );
       return;
     }
@@ -1179,6 +1059,8 @@ class _PlannerScreenState extends State<PlannerScreen> {
     if (!mounted || updatedTask == null) return;
 
     try {
+      debugPrint('[EDIT] Подготавливаем сохранение');
+
       NotificationPermissionResult? permissionResult;
 
       if (updatedTask.notificationEnabled) {
@@ -1188,15 +1070,9 @@ class _PlannerScreenState extends State<PlannerScreen> {
       if (task.repeatType == TaskRepeatType.none) {
         await _taskService.updateTask(updatedTask);
       } else if (scope == _SeriesAction.onlyThis) {
-        await _taskService.replaceOccurrenceWithOneOff(
-          task,
-          updatedTask,
-        );
+        await _taskService.replaceOccurrenceWithOneOff(task, updatedTask);
       } else {
-        await _taskService.splitSeriesFromOccurrence(
-          task,
-          updatedTask,
-        );
+        await _taskService.splitSeriesFromOccurrence(task, updatedTask);
       }
 
       if (!mounted) return;
@@ -1204,34 +1080,110 @@ class _PlannerScreenState extends State<PlannerScreen> {
       final message = !NotificationService.instance.isSupported
           ? 'Изменения сохранены. Веб-версия не показывает уведомления.'
           : updatedTask.notificationEnabled && permissionResult == null
-              ? 'Задача обновлена, но настройка уведомлений не завершена.'
-              : updatedTask.notificationEnabled &&
-                      permissionResult != null &&
-                      !permissionResult.notificationsGranted
-                  ? 'Задача обновлена, но разрешение на уведомления не выдано.'
-                  : updatedTask.notificationEnabled &&
-                          permissionResult != null &&
-                          permissionResult.isAndroid &&
-                          !permissionResult.exactTimingGranted
-                      ? 'Задача обновлена. Напоминание может прийти с задержкой.'
-                      : 'Задача обновлена';
+          ? 'Задача обновлена, но настройка уведомлений не завершена.'
+          : updatedTask.notificationEnabled &&
+                permissionResult != null &&
+                !permissionResult.notificationsGranted
+          ? 'Задача обновлена, но разрешение на уведомления не выдано.'
+          : updatedTask.notificationEnabled &&
+                permissionResult != null &&
+                permissionResult.isAndroid &&
+                !permissionResult.exactTimingGranted
+          ? 'Задача обновлена. Напоминание может прийти с задержкой.'
+          : 'Задача обновлена';
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
 
-    } catch (error) {
+      debugPrint('[EDIT] Задача успешно обновлена');
+    } catch (error, stackTrace) {
+      debugPrint('[EDIT] ОШИБКА СОХРАНЕНИЯ: $error');
+      debugPrintStack(stackTrace: stackTrace);
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Ошибка обновления: $error'),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Ошибка обновления: $error')));
     }
   }
 
+  // Переносит задачу на выбранный день, сохраняя время и напоминание.
+  Future<void> _moveTaskToDate(PlannerTask task, DateTime targetDate) async {
+    final current = task.scheduledDateTime;
+    final destination = DateTime(
+      targetDate.year,
+      targetDate.month,
+      targetDate.day,
+      current.hour,
+      current.minute,
+      current.second,
+      current.millisecond,
+      current.microsecond,
+    );
+
+    if (current.year == destination.year &&
+        current.month == destination.month &&
+        current.day == destination.day) {
+      return;
+    }
+
+    final reminder = task.scheduledReminderAt;
+    final movedReminder = reminder == null
+        ? null
+        : PlannerTask.shiftByCalendarDelta(
+            base: reminder,
+            from: current,
+            to: destination,
+          );
+
+    final movedTask = PlannerTask(
+      id: task.id,
+      dateTime: destination,
+      title: task.title,
+      description: task.description,
+      owner: task.owner,
+      color: task.color,
+      isImportant: task.isImportant,
+      isCompleted: task.isCompleted,
+      notificationEnabled: task.notificationEnabled,
+      reminderAt: movedReminder,
+      repeatType: task.repeatType,
+      repeatInterval: task.repeatInterval,
+      completedOccurrences: task.completedOccurrences,
+      skippedOccurrences: task.skippedOccurrences,
+      recurrenceEndDate: task.recurrenceEndDate,
+    );
+
+    try {
+      if (task.repeatType == TaskRepeatType.none) {
+        await _taskService.updateTask(movedTask);
+      } else {
+        final scope = await _askSeriesAction(
+          title: 'Перенести повторяющуюся задачу?',
+          message: 'Перенести только это повторение или это и все последующие повторения?',
+          onlyThisLabel: 'Только это повторение',
+          followingLabel: 'Это и все последующие',
+        );
+
+        if (!mounted || scope == null) return;
+
+        if (scope == _SeriesAction.onlyThis) {
+          await _taskService.replaceOccurrenceWithOneOff(task, movedTask);
+        } else {
+          await _taskService.splitSeriesFromOccurrence(task, movedTask);
+        }
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Задача перенесена')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось перенести задачу: $error')),
+      );
+    }
+  }
 
   // Строка параметров в окне подробностей задачи.
   Widget _detailRow({
@@ -1296,6 +1248,35 @@ class _PlannerScreenState extends State<PlannerScreen> {
     }
   }
 
+  Future<void> _createTask() async {
+    final PlannerTask? newTask = await showDialog<PlannerTask>(
+      context: context,
+      builder: (context) => const TaskForm(),
+    );
+
+    if (!mounted || newTask == null) return;
+
+    try {
+      NotificationPermissionResult? permissionResult;
+      if (newTask.notificationEnabled) {
+        permissionResult = await _prepareNotificationSettings();
+      }
+
+      await _taskService.addTask(newTask);
+      if (!mounted) return;
+
+      final message = newTask.notificationEnabled
+          ? _notificationPermissionMessage(permissionResult)
+          : 'Задача сохранена';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Ошибка сохранения: $error')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -1304,20 +1285,27 @@ class _PlannerScreenState extends State<PlannerScreen> {
           builder: (context, constraints) {
             // Выбираем расположение элементов по ширине окна,
             // а не по типу устройства.
-                        final bool isCompact = constraints.maxWidth < 1050;
+            debugPrint('Ширина экрана: ${constraints.maxWidth}');
+            final bool isCompact = constraints.maxWidth < 1050;
+            final bool isPhone = constraints.maxWidth < 600;
 
             return Padding(
-              padding: EdgeInsets.all(isCompact ? 16 : 26),
+              padding: EdgeInsets.fromLTRB(
+                isPhone ? 12 : (isCompact ? 16 : 26),
+                isPhone ? 8 : (isCompact ? 16 : 26),
+                isPhone ? 12 : (isCompact ? 16 : 26),
+                isPhone ? 8 : (isCompact ? 16 : 26),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildHeader(isCompact),
+                  _buildHeader(isCompact, isPhone: isPhone),
 
-                  const SizedBox(height: 22),
+                  SizedBox(height: isPhone ? 12 : 22),
 
-                  _buildSectionMenu(),
+                  _buildSectionMenu(compact: isPhone),
 
-                  const SizedBox(height: 22),
+                  SizedBox(height: isPhone ? 12 : 22),
 
                   // Оставшееся место занимает содержимое страницы.
                   Expanded(child: _buildActiveSection(isCompact)),
@@ -1328,41 +1316,17 @@ class _PlannerScreenState extends State<PlannerScreen> {
         ),
       ),
       floatingActionButton: _activeSection == 'План'
-          ? FloatingActionButton.extended(
-              onPressed: () async {
-                final PlannerTask? newTask = await showDialog<PlannerTask>(
-                  context: context,
-                  builder: (context) => const TaskForm(),
-                );
-
-                if (!mounted || newTask == null) return;
-
-                try {
-                  NotificationPermissionResult? permissionResult;
-                  if (newTask.notificationEnabled) {
-                    permissionResult = await _prepareNotificationSettings();
-                  }
-
-                  await _taskService.addTask(newTask);
-
-                  if (!mounted) return;
-
-                  final message = newTask.notificationEnabled
-                      ? _notificationPermissionMessage(permissionResult)
-                      : 'Задача сохранена';
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(SnackBar(content: Text(message)));
-                } catch (error) {
-                  if (!mounted) return;
-
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Ошибка сохранения: $error')),
-                  );
-                }
-              },
-              icon: const Icon(Icons.add),
-              label: const Text('Создать задачу'),
-            )
+          ? (MediaQuery.sizeOf(context).width < 600
+                ? FloatingActionButton(
+                    tooltip: 'Создать задачу',
+                    onPressed: _createTask,
+                    child: const Icon(Icons.add),
+                  )
+                : FloatingActionButton.extended(
+                    onPressed: _createTask,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Создать задачу'),
+                  ))
           : null,
     );
   }
@@ -1387,17 +1351,15 @@ class _PlannerScreenState extends State<PlannerScreen> {
       );
     }
 
-    // Если выбрали план.
+    // Если выбран план, показываем фильтры и соответствующий календарь.
     if (_activeSection == 'План') {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildAssigneeFilters(),
-          const SizedBox(height: 12),
+          _buildAssigneeFilters(compact: isCompact),
+          SizedBox(height: isCompact ? 4 : 12),
           Expanded(
-            child: isCompact
-                ? _buildMobilePlanner()
-                : _buildDesktopWeek(),
+            child: isCompact ? _buildMobilePlanner() : _buildDesktopWeek(),
           ),
         ],
       );
@@ -1419,28 +1381,25 @@ class _PlannerScreenState extends State<PlannerScreen> {
   }
 
   Future<void> _openSettings() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const SettingsScreen(),
-      ),
-    );
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
   }
 
   // Верхняя часть страницы: название и дата.
-  Widget _buildHeader(bool isCompact) {
+  Widget _buildHeader(bool isCompact, {bool isPhone = false}) {
     return Row(
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(16),
           child: Image.asset(
             'assets/images/dailytracker_logo.png',
-            width: isCompact ? 46 : 56,
-            height: isCompact ? 46 : 56,
+            width: isPhone ? 38 : (isCompact ? 46 : 56),
+            height: isPhone ? 38 : (isCompact ? 46 : 56),
             fit: BoxFit.cover,
           ),
         ),
 
-        const SizedBox(width: 14),
+        SizedBox(width: isPhone ? 9 : 14),
 
         Expanded(
           child: Column(
@@ -1449,16 +1408,16 @@ class _PlannerScreenState extends State<PlannerScreen> {
               Text(
                 'Наш ежедневник',
                 style: TextStyle(
-                  fontSize: isCompact ? 22 : 30,
+                  fontSize: isPhone ? 18 : (isCompact ? 22 : 30),
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.5,
                 ),
               ),
-              const SizedBox(height: 4),
+              SizedBox(height: isPhone ? 2 : 4),
               Text(
                 'Общие планы Коры и Юкича',
                 style: TextStyle(
-                  fontSize: isCompact ? 12 : 14,
+                  fontSize: isPhone ? 10 : (isCompact ? 12 : 14),
                   color: const Color(0xFF9B9BAA),
                 ),
               ),
@@ -1490,10 +1449,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
         IconButton(
           tooltip: 'Настройки',
           onPressed: _openSettings,
-          icon: const Icon(
-            Icons.settings_outlined,
-            color: Color(0xFFB8ACFF),
-          ),
+          icon: const Icon(Icons.settings_outlined, color: Color(0xFFB8ACFF)),
           style: IconButton.styleFrom(
             backgroundColor: const Color(0xFF191A22),
             side: const BorderSide(color: Color(0xFF2D2E39)),
@@ -1510,7 +1466,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
   }
 
   // Верхнее меню. Каждый пункт переключает текущий раздел.
-  Widget _buildSectionMenu() {
+  Widget _buildSectionMenu({bool compact = false}) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -1528,9 +1484,9 @@ class _PlannerScreenState extends State<PlannerScreen> {
               },
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 12,
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 14 : 18,
+                  vertical: compact ? 9 : 12,
                 ),
                 decoration: BoxDecoration(
                   color: isSelected
@@ -1546,6 +1502,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                 child: Text(
                   section,
                   style: TextStyle(
+                    fontSize: compact ? 13 : 14,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                     color: isSelected
                         ? const Color(0xFF181622)
@@ -1586,7 +1543,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                     isToday: _isToday(date),
                     onTaskTap: _showTaskDetails,
                     onTaskCompletedChange: _toggleTaskCompleted,
-                    onTaskDropped: (task) => _moveTaskToDate(task, date),
+                    onTaskDrop: _moveTaskToDate,
                   ),
                 ),
               );
@@ -1635,7 +1592,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
           _buildWeekNavigation(compact: true),
         ],
 
-        const SizedBox(height: 20),
+        const SizedBox(height: 10),
 
         Expanded(
           child: _mobileView == PlannerMobileView.today
@@ -1662,7 +1619,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFFB8ACFF),
                 foregroundColor: const Color(0xFF181622),
-                padding: const EdgeInsets.symmetric(vertical: 14),
+                padding: const EdgeInsets.symmetric(vertical: 9),
               ),
             )
           : OutlinedButton.icon(
@@ -1683,29 +1640,29 @@ class _PlannerScreenState extends State<PlannerScreen> {
     final tasks = _tasksForDay(_today);
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(bottom: 88),
       children: [
         Text(
           'Сегодня',
           style: Theme.of(context).textTheme.headlineSmall
-              ?.copyWith(fontWeight: FontWeight.w700),
+              ?.copyWith(fontWeight: FontWeight.w700, fontSize: 24),
         ),
 
-        const SizedBox(height: 6),
+        const SizedBox(height: 3),
 
         Text(
           _formatFullDate(_today),
           style: const TextStyle(color: Color(0xFF9B9BAA)),
         ),
 
-        const SizedBox(height: 22),
+        const SizedBox(height: 12),
 
         const Text(
           'Задачи на день',
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
         ),
 
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
 
         if (tasks.isEmpty)
           const Padding(
@@ -1735,7 +1692,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
   // Дни располагаются вертикально, поэтому не становятся слишком узкими.
   Widget _buildMobileWeek() {
     return ListView.separated(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(bottom: 88),
       itemCount: 7,
       separatorBuilder: (context, index) {
         return const SizedBox(height: 10);
@@ -1749,7 +1706,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
           isToday: _isToday(date),
           onTaskTap: _showTaskDetails,
           onTaskCompletedChange: _toggleTaskCompleted,
-          onTaskDropped: (task) => _moveTaskToDate(task, date),
+          onTaskDrop: _moveTaskToDate,
         );
       },
     );
@@ -1824,7 +1781,7 @@ class _DayColumn extends StatelessWidget {
     required this.isToday,
     required this.onTaskTap,
     required this.onTaskCompletedChange,
-    required this.onTaskDropped,
+    required this.onTaskDrop,
   });
 
   final DateTime date;
@@ -1832,105 +1789,124 @@ class _DayColumn extends StatelessWidget {
   final bool isToday;
   final ValueChanged<PlannerTask> onTaskTap;
   final ValueChanged<PlannerTask> onTaskCompletedChange;
-  final ValueChanged<PlannerTask> onTaskDropped;
+  final Future<void> Function(PlannerTask, DateTime) onTaskDrop;
 
   @override
   Widget build(BuildContext context) {
     return DragTarget<PlannerTask>(
-      onWillAcceptWithDetails: (details) => details.data.id != null,
-      onAcceptWithDetails: (details) => onTaskDropped(details.data),
-      builder: (context, candidateData, rejectedData) => Container(
-      decoration: BoxDecoration(
-        color: candidateData.isNotEmpty
-            ? const Color(0xFF242333)
-            : const Color(0xFF171820),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isToday ? const Color(0xFF9B8CFF) : const Color(0xFF2A2B35),
-          width: isToday ? 1.5 : 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      onWillAcceptWithDetails: (details) => true,
+      onAcceptWithDetails: (details) => onTaskDrop(details.data, date),
+      builder: (context, candidates, rejected) => Stack(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+          Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF171820),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isToday
+                    ? const Color(0xFF9B8CFF)
+                    : const Color(0xFF2A2B35),
+                width: isToday ? 1.5 : 1,
+              ),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _shortWeekdays[date.weekday - 1],
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: isToday
-                              ? const Color(0xFFB8ACFF)
-                              : const Color(0xFFD6D6E0),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _shortWeekdays[date.weekday - 1],
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: isToday
+                                    ? const Color(0xFFB8ACFF)
+                                    : const Color(0xFFD6D6E0),
+                              ),
+                            ),
+                          ),
+                          if (isToday)
+                            const Icon(
+                              Icons.circle,
+                              size: 9,
+                              color: Color(0xFFB8ACFF),
+                            ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 4),
+
+                      Text(
+                        '${date.day} ${_shortMonths[date.month - 1]}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Color(0xFF9B9BAA),
                         ),
                       ),
-                    ),
-                    if (isToday)
-                      const Icon(
-                        Icons.circle,
-                        size: 9,
-                        color: Color(0xFFB8ACFF),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
 
-                const SizedBox(height: 4),
+                const Divider(height: 1, color: Color(0xFF2A2B35)),
 
-                Text(
-                  '${date.day} ${_shortMonths[date.month - 1]}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF9B9BAA),
-                  ),
+                Expanded(
+                  child: tasks.isEmpty
+                      ? const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(8),
+                            child: Text(
+                              'Нет задач',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF767786),
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        )
+                      : SingleChildScrollView(
+                          padding: const EdgeInsets.all(7),
+                          child: Column(
+                            children: tasks.map((task) {
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 7),
+                                child: _TaskCard(
+                                  task: task,
+                                  compact: true,
+                                  onTap: () => onTaskTap(task),
+                                  onToggleCompleted: () =>
+                                      onTaskCompletedChange(task),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
                 ),
               ],
             ),
           ),
-
-          const Divider(height: 1, color: Color(0xFF2A2B35)),
-
-          Expanded(
-            child: tasks.isEmpty
-                ? const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(8),
-                      child: Text(
-                        'Нет задач',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF767786),
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  )
-                : SingleChildScrollView(
-                    padding: const EdgeInsets.all(7),
-                    child: Column(
-                      children: tasks.map((task) {
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 7),
-                          child: _DraggableTaskCard(
-                            task: task,
-                            compact: true,
-                            onTap: () => onTaskTap(task),
-                            onToggleCompleted: () =>
-                                onTaskCompletedChange(task),
-                          ),
-                        );
-                      }).toList(),
+          if (candidates.isNotEmpty)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFB8ACFF).withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: const Color(0xFFB8ACFF),
+                      width: 2,
                     ),
                   ),
-          ),
+                ),
+              ),
+            ),
         ],
       ),
-    ),
     );
   }
 }
@@ -1943,7 +1919,7 @@ class _MobileDayCard extends StatelessWidget {
     required this.isToday,
     required this.onTaskTap,
     required this.onTaskCompletedChange,
-    required this.onTaskDropped,
+    required this.onTaskDrop,
   });
 
   final DateTime date;
@@ -1951,120 +1927,92 @@ class _MobileDayCard extends StatelessWidget {
   final bool isToday;
   final ValueChanged<PlannerTask> onTaskTap;
   final ValueChanged<PlannerTask> onTaskCompletedChange;
-  final ValueChanged<PlannerTask> onTaskDropped;
+  final Future<void> Function(PlannerTask, DateTime) onTaskDrop;
 
   @override
   Widget build(BuildContext context) {
     return DragTarget<PlannerTask>(
-      onWillAcceptWithDetails: (details) => details.data.id != null,
-      onAcceptWithDetails: (details) => onTaskDropped(details.data),
-      builder: (context, candidateData, rejectedData) => Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF191A22),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isToday ? const Color(0xFF9B8CFF) : const Color(0xFF2D2E39),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      onWillAcceptWithDetails: (details) => true,
+      onAcceptWithDetails: (details) => onTaskDrop(details.data, date),
+      builder: (context, candidates, rejected) => Stack(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${_weekdays[date.weekday - 1]}, '
-                  '${_formatDate(date)}',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFF191A22),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isToday
+                    ? const Color(0xFF9B8CFF)
+                    : const Color(0xFF2D2E39),
               ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${_weekdays[date.weekday - 1]}, '
+                        '${_formatDate(date)}',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
 
-              if (isToday)
-                const Text(
-                  'СЕГОДНЯ',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: Color(0xFFB8ACFF),
-                    fontWeight: FontWeight.w700,
-                  ),
+                    if (isToday)
+                      const Text(
+                        'СЕГОДНЯ',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: Color(0xFFB8ACFF),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                  ],
                 ),
-            ],
+
+                const SizedBox(height: 12),
+
+                if (tasks.isEmpty)
+                  const Text(
+                    'Нет запланированных задач',
+                    style: TextStyle(color: Color(0xFF858594), fontSize: 12),
+                  )
+                else
+                  ...tasks.map(
+                    (task) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _TaskCard(
+                        task: task,
+                        compact: false,
+                        onTap: () => onTaskTap(task),
+                        onToggleCompleted: () => onTaskCompletedChange(task),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
-
-          const SizedBox(height: 12),
-
-          if (tasks.isEmpty)
-            const Text(
-              'Нет запланированных задач',
-              style: TextStyle(color: Color(0xFF858594), fontSize: 12),
-            )
-          else
-            ...tasks.map(
-              (task) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _DraggableTaskCard(
-                  task: task,
-                  compact: false,
-                  onTap: () => onTaskTap(task),
-                  onToggleCompleted: () => onTaskCompletedChange(task),
+          if (candidates.isNotEmpty)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFB8ACFF).withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: const Color(0xFFB8ACFF),
+                      width: 2,
+                    ),
+                  ),
                 ),
               ),
             ),
         ],
-      ),
-    ),
-    );
-  }
-}
-
-// Перетаскивание начинается долгим нажатием, обычное нажатие открывает задачу.
-class _DraggableTaskCard extends StatelessWidget {
-  const _DraggableTaskCard({
-    required this.task,
-    required this.compact,
-    required this.onTap,
-    required this.onToggleCompleted,
-  });
-
-  final PlannerTask task;
-  final bool compact;
-  final VoidCallback onTap;
-  final VoidCallback onToggleCompleted;
-
-  @override
-  Widget build(BuildContext context) {
-    return LongPressDraggable<PlannerTask>(
-      data: task,
-      feedback: Material(
-        color: Colors.transparent,
-        child: SizedBox(
-          width: compact ? 170 : 260,
-          child: _TaskCard(
-            task: task,
-            compact: compact,
-            onTap: () {},
-            onToggleCompleted: () {},
-          ),
-        ),
-      ),
-      childWhenDragging: Opacity(
-        opacity: 0.3,
-        child: _TaskCard(
-          task: task,
-          compact: compact,
-          onTap: onTap,
-          onToggleCompleted: onToggleCompleted,
-        ),
-      ),
-      child: _TaskCard(
-        task: task,
-        compact: compact,
-        onTap: onTap,
-        onToggleCompleted: onToggleCompleted,
       ),
     );
   }
@@ -2086,7 +2034,7 @@ class _TaskCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
+    final card = Material(
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(10),
       clipBehavior: Clip.antiAlias,
@@ -2223,6 +2171,34 @@ class _TaskCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+
+    return LongPressDraggable<PlannerTask>(
+      data: task,
+      delay: const Duration(milliseconds: 180),
+      feedback: Material(
+        color: Colors.transparent,
+        child: Container(
+          width: compact ? 220 : 280,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: task.color.withValues(alpha: 0.22),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: task.color, width: 1.5),
+          ),
+          child: Text(
+            task.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Color(0xFFE5E5EC),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+      childWhenDragging: Opacity(opacity: 0.35, child: card),
+      child: card,
     );
   }
 }
