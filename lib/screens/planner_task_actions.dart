@@ -59,7 +59,7 @@ extension _PlannerTaskActions on _PlannerScreenState {
           return Container(
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
-              color: const Color(0xFF20212A),
+              color: PlannerStyles.surfaceAlt,
               borderRadius: BorderRadius.circular(13),
             ),
             child: Row(
@@ -72,8 +72,8 @@ extension _PlannerTaskActions on _PlannerScreenState {
                     children: [
                       Text(
                         label,
-                        style: const TextStyle(
-                          color: Color(0xFF9293A2),
+                        style: TextStyle(
+                          color: PlannerStyles.textSecondary,
                           fontSize: 12,
                         ),
                       ),
@@ -81,7 +81,7 @@ extension _PlannerTaskActions on _PlannerScreenState {
                       Text(
                         value,
                         style: TextStyle(
-                          color: valueColor ?? const Color(0xFFE5E5EC),
+                          color: valueColor ?? PlannerStyles.text,
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
@@ -95,7 +95,7 @@ extension _PlannerTaskActions on _PlannerScreenState {
         }
 
         return Dialog(
-          backgroundColor: const Color(0xFF25262F),
+          backgroundColor: PlannerStyles.surfaceMuted,
           insetPadding: const EdgeInsets.symmetric(
             horizontal: 20,
             vertical: 24,
@@ -138,10 +138,10 @@ extension _PlannerTaskActions on _PlannerScreenState {
                             children: [
                               Text(
                                 task.title,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 23,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFFF2F1F8),
+                                  color: PlannerStyles.surfaceAlt,
                                 ),
                               ),
                               const SizedBox(height: 9),
@@ -155,13 +155,13 @@ extension _PlannerTaskActions on _PlannerScreenState {
                                         : 'Обычная задача',
                                     task.isImportant
                                         ? accent
-                                        : const Color(0xFF777987),
+                                        : PlannerStyles.textSecondary,
                                   ),
                                   _detailChip(
                                     task.isCompleted ? 'Выполнена' : 'В работе',
                                     task.isCompleted
-                                        ? const Color(0xFF78DCCB)
-                                        : const Color(0xFF9B9BAA),
+                                        ? PlannerStyles.success
+                                        : PlannerStyles.textSecondary,
                                   ),
                                 ],
                               ),
@@ -171,9 +171,9 @@ extension _PlannerTaskActions on _PlannerScreenState {
                         IconButton(
                           tooltip: 'Закрыть',
                           onPressed: () => Navigator.of(dialogContext).pop(),
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.close_rounded,
-                            color: Color(0xFFB8B8C5),
+                            color: PlannerStyles.textSecondary,
                           ),
                         ),
                       ],
@@ -187,12 +187,12 @@ extension _PlannerTaskActions on _PlannerScreenState {
                       children: [
                         // Описание.
                         if (task.description.trim().isNotEmpty) ...[
-                          const Text(
+                           Text(
                             'Описание',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFFB8B8C5),
+                              color: PlannerStyles.textSecondary,
                             ),
                           ),
                           const SizedBox(height: 9),
@@ -200,13 +200,13 @@ extension _PlannerTaskActions on _PlannerScreenState {
                             width: double.infinity,
                             padding: const EdgeInsets.all(15),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF20212A),
+                              color: PlannerStyles.surfaceAlt,
                               borderRadius: BorderRadius.circular(13),
                             ),
                             child: Text(
                               task.description,
-                              style: const TextStyle(
-                                color: Color(0xFFE0E0E8),
+                              style:  TextStyle(
+                                color: PlannerStyles.borderStrong,
                                 height: 1.5,
                                 fontSize: 14,
                               ),
@@ -215,12 +215,12 @@ extension _PlannerTaskActions on _PlannerScreenState {
                           const SizedBox(height: 20),
                         ],
 
-                        const Text(
+                         Text(
                           'Основная информация',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFFB8B8C5),
+                            color: PlannerStyles.textSecondary,
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -253,12 +253,12 @@ extension _PlannerTaskActions on _PlannerScreenState {
                         ),
                         const SizedBox(height: 10),
 
-                        const Text(
+                         Text(
                           'Дополнительные настройки',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFFB8B8C5),
+                            color: PlannerStyles.textSecondary,
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -289,7 +289,7 @@ extension _PlannerTaskActions on _PlannerScreenState {
                       children: [
                         TextButton.icon(
                           style: TextButton.styleFrom(
-                            foregroundColor: Colors.redAccent,
+                            foregroundColor: AppTheme.danger,
                           ),
                           onPressed: () =>
                               Navigator.of(dialogContext).pop('delete'),
@@ -444,8 +444,8 @@ extension _PlannerTaskActions on _PlannerScreenState {
               ),
               FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: Colors.redAccent,
-                  foregroundColor: Colors.white,
+                  backgroundColor: AppTheme.danger,
+                  foregroundColor: AppTheme.white,
                 ),
                 onPressed: () => Navigator.of(dialogContext).pop(true),
                 child: const Text('Удалить'),
@@ -668,13 +668,13 @@ extension _PlannerTaskActions on _PlannerScreenState {
         children: [
           SizedBox(
             width: 28,
-            child: Icon(icon, size: 22, color: const Color(0xFF9B9BAA)),
+            child: Icon(icon, size: 22, color: PlannerStyles.textSecondary),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(color: Color(0xFF9B9BAA)),
+              style: TextStyle(color: PlannerStyles.textSecondary),
             ),
           ),
           const SizedBox(width: 12),
@@ -683,7 +683,7 @@ extension _PlannerTaskActions on _PlannerScreenState {
               value,
               textAlign: TextAlign.end,
               style: TextStyle(
-                color: valueColor ?? const Color(0xFFD6D6E0),
+                color: valueColor ?? PlannerStyles.text,
                 fontWeight: FontWeight.w600,
               ),
             ),

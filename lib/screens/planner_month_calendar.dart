@@ -28,18 +28,18 @@ extension _PlannerMonthCalendar on _PlannerScreenState {
                     Text(
                       '${_months[_monthCursor.month - 1][0].toUpperCase()}${_months[_monthCursor.month - 1].substring(1)} ${_monthCursor.year}',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 24,
                         letterSpacing: 0.3,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFFE9E6F5),
+                        color: PlannerStyles.text,
                       ),
                     ),
                     const SizedBox(height: 3),
-                    const Text(
+                     Text(
                       'ЗАГРУЗКА ПО ДНЯМ',
                       style: TextStyle(
-                        color: Color(0xFF89869D),
+                        color: PlannerStyles.textSecondary,
                         fontSize: 10,
                         letterSpacing: 2.0,
                         fontWeight: FontWeight.w700,
@@ -72,8 +72,8 @@ extension _PlannerMonthCalendar on _PlannerScreenState {
                   padding: const EdgeInsets.only(bottom: 10),
                   child: Text(
                     _shortWeekdays[index].toUpperCase(),
-                    style: const TextStyle(
-                      color: Color(0xFFAAA6BD),
+                    style: TextStyle(
+                      color: PlannerStyles.textMuted,
                       fontSize: 13,
                       letterSpacing: 1.1,
                       fontWeight: FontWeight.w800,
@@ -124,8 +124,8 @@ extension _PlannerMonthCalendar on _PlannerScreenState {
                       ? 0.12
                       : (0.25 + count * 0.075).clamp(0.25, 1.0).toDouble();
                   final accent = Color.lerp(
-                    const Color(0xFF56536B),
-                    const Color(0xFFC5B7FF),
+                    PlannerStyles.text,
+                    PlannerStyles.accent,
                     intensity,
                   )!;
 
@@ -145,21 +145,21 @@ extension _PlannerMonthCalendar on _PlannerScreenState {
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                             colors: isToday
-                                ? const [Color(0xFF302B46), Color(0xFF211F30)]
+                                ? const [AppTheme.darkSurfaceAlt, AppTheme.darkBackground]
                                 : [
-                                    Color.lerp(const Color(0xFF20212B), const Color(0xFF302B40), intensity * 0.35)!,
-                                    const Color(0xFF191A22),
+                                    Color.lerp(PlannerStyles.surfaceAlt, PlannerStyles.surfaceMuted, intensity * 0.35)!,
+                                    PlannerStyles.surface,
                                   ],
                           ),
                           borderRadius: BorderRadius.circular(isDesktop ? 15 : 10),
                           border: Border.all(
-                            color: isToday ? const Color(0xFFD0C3FF) : accent,
+                            color: isToday ? PlannerStyles.accent : accent,
                             width: isToday ? 2.4 : (count == 0 ? 1 : 1.1 + intensity * 1.5),
                           ),
                           boxShadow: [
                             if (count > 0 || isToday)
                               BoxShadow(
-                                color: (isToday ? const Color(0xFFB8ACFF) : accent)
+                                color: (isToday ? PlannerStyles.accent : accent)
                                     .withValues(alpha: isDesktop ? 0.10 + intensity * 0.08 : 0.04),
                                 blurRadius: isDesktop ? 12 : 5,
                                 spreadRadius: 0,
@@ -172,7 +172,7 @@ extension _PlannerMonthCalendar on _PlannerScreenState {
                             Text(
                               '$dayNumber',
                               style: TextStyle(
-                                color: isToday ? const Color(0xFFE0D7FF) : const Color(0xFFF0EEF7),
+                                color: PlannerStyles.text,
                                 fontSize: isDesktop ? 25 : 16,
                                 height: 1.0,
                                 fontWeight: FontWeight.w900,
@@ -186,32 +186,32 @@ extension _PlannerMonthCalendar on _PlannerScreenState {
                                 children: [
                                   Flexible(
                                     child: _monthOwnerCountLine(
-                                      'Кора', koraCount, const Color(0xFFF0A6C8), 12,
+                                      'Кора', koraCount, AppTheme.ownerKora, 12,
                                     ),
                                   ),
                                   const SizedBox(width: 12),
                                   Flexible(
                                     child: _monthOwnerCountLine(
-                                      'Юкич', yukichCount, const Color(0xFF91C8FF), 12,
+                                      'Юкич', yukichCount, AppTheme.ownerYukich, 12,
                                     ),
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 5),
                               _monthOwnerCountLine(
-                                'Общие', commonCount, const Color(0xFFC4B5FD), 12,
+                                'Общие', commonCount, AppTheme.ownerCommon, 12,
                               ),
                             ] else ...[
                               _monthMobileOwnerCountLine(
-                                'Кора', koraCount, const Color(0xFFF0A6C8),
+                                'Кора', koraCount, AppTheme.ownerKora,
                               ),
                               const SizedBox(height: 3),
                               _monthMobileOwnerCountLine(
-                                'Юкич', yukichCount, const Color(0xFF91C8FF),
+                                'Юкич', yukichCount, AppTheme.ownerYukich,
                               ),
                               const SizedBox(height: 3),
                               _monthMobileOwnerCountLine(
-                                'Общие', commonCount, const Color(0xFFC4B5FD),
+                                'Общие', commonCount, AppTheme.ownerCommon,
                               ),
                             ],
                           ],
@@ -237,7 +237,7 @@ extension _PlannerMonthCalendar on _PlannerScreenState {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: emphasized ? const Color(0xFF302B46) : const Color(0xFF20212B),
+        color: emphasized ? PlannerStyles.accent.withValues(alpha: 0.16) : PlannerStyles.surfaceAlt,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
@@ -248,7 +248,7 @@ extension _PlannerMonthCalendar on _PlannerScreenState {
             child: Icon(
               icon,
               size: 22,
-              color: emphasized ? const Color(0xFFD0C3FF) : const Color(0xFFC5C2D0),
+              color: emphasized ? PlannerStyles.accent : PlannerStyles.textMuted,
             ),
           ),
         ),
@@ -282,7 +282,7 @@ extension _PlannerMonthCalendar on _PlannerScreenState {
         Text(
           '$label: $count',
           style: TextStyle(
-            color: count == 0 ? const Color(0xFF858292) : color,
+            color: count == 0 ? PlannerStyles.textMuted : color,
             fontSize: fontSize,
             fontWeight: FontWeight.w700,
           ),

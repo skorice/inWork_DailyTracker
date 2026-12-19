@@ -87,7 +87,7 @@ class _TaskCard extends StatelessWidget {
                                 fontWeight: FontWeight.w600,
                                 height: 1.2,
                                 color: task.isCompleted
-                                    ? const Color(0xFF9B9BAA)
+                                    ? PlannerStyles.textSecondary
                                     : null,
                                 decoration: task.isCompleted
                                     ? TextDecoration.lineThrough
@@ -98,17 +98,17 @@ class _TaskCard extends StatelessWidget {
                               const SizedBox(height: 8),
                               Row(
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.person_outline_rounded,
                                     size: 18,
-                                    color: Color(0xFF9B9BAA),
+                                    color: PlannerStyles.textSecondary,
                                   ),
                                   const SizedBox(width: 5),
                                   Text(
                                     task.owner,
-                                    style: const TextStyle(
+                                    style:  TextStyle(
                                       fontSize: 12,
-                                      color: Color(0xFFBDBDCA),
+                                      color: PlannerStyles.textSecondary,
                                     ),
                                   ),
                                 ],
@@ -144,8 +144,8 @@ class _TaskCard extends StatelessWidget {
                           ? Icons.check_circle_rounded
                           : Icons.circle_outlined,
                       color: task.isCompleted
-                          ? const Color(0xFF78DCCB)
-                          : const Color(0xFF9B9BAA),
+                          ? PlannerStyles.success
+                          : PlannerStyles.textSecondary,
                     ),
                   ),
                 ),
@@ -173,8 +173,8 @@ class _TaskCard extends StatelessWidget {
             task.title,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Color(0xFFE5E5EC),
+            style:  TextStyle(
+              color: PlannerStyles.text,
               fontWeight: FontWeight.w600,
             ),
           ),

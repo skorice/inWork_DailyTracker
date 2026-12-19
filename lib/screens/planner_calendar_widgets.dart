@@ -29,12 +29,12 @@ class _DayColumn extends StatelessWidget {
         children: [
           Container(
             decoration: BoxDecoration(
-              color: const Color(0xFF171820),
+              color: PlannerStyles.background,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: isToday
-                    ? const Color(0xFF9B8CFF)
-                    : const Color(0xFF2A2B35),
+                    ? AppTheme.darkAccent
+                    : PlannerStyles.border,
                 width: isToday ? 1.5 : 1,
               ),
             ),
@@ -54,16 +54,16 @@ class _DayColumn extends StatelessWidget {
                               style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 color: isToday
-                                    ? const Color(0xFFB8ACFF)
-                                    : const Color(0xFFD6D6E0),
+                                    ? PlannerStyles.accent
+                                    : PlannerStyles.text,
                               ),
                             ),
                           ),
                           if (isToday)
-                            const Icon(
+                            Icon(
                               Icons.circle,
                               size: 9,
-                              color: Color(0xFFB8ACFF),
+                              color: PlannerStyles.accent,
                             ),
                         ],
                       ),
@@ -72,27 +72,27 @@ class _DayColumn extends StatelessWidget {
 
                       Text(
                         '${date.day} ${_shortMonths[date.month - 1]}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
-                          color: Color(0xFF9B9BAA),
+                          color: PlannerStyles.textSecondary,
                         ),
                       ),
                     ],
                   ),
                 ),
 
-                const Divider(height: 1, color: Color(0xFF2A2B35)),
+                Divider(height: 1, color: PlannerStyles.border),
 
                 Expanded(
                   child: tasks.isEmpty
-                      ? const Center(
+                      ? Center(
                           child: Padding(
                             padding: EdgeInsets.all(8),
                             child: Text(
                               'Нет задач',
                               style: TextStyle(
                                 fontSize: 11,
-                                color: Color(0xFF767786),
+                                color: PlannerStyles.textSecondary,
                               ),
                               textAlign: TextAlign.center,
                             ),
@@ -124,10 +124,10 @@ class _DayColumn extends StatelessWidget {
               child: IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: const Color(0xFFB8ACFF).withValues(alpha: 0.10),
+                    color: PlannerStyles.accent.withValues(alpha: 0.10),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: const Color(0xFFB8ACFF),
+                      color: PlannerStyles.accent,
                       width: 2,
                     ),
                   ),
@@ -168,12 +168,12 @@ class _MobileDayCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFF191A22),
+              color: PlannerStyles.surface,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: isToday
-                    ? const Color(0xFF9B8CFF)
-                    : const Color(0xFF2D2E39),
+                    ? AppTheme.darkAccent
+                    : PlannerStyles.border,
               ),
             ),
             child: Column(
@@ -193,11 +193,11 @@ class _MobileDayCard extends StatelessWidget {
                     ),
 
                     if (isToday)
-                      const Text(
+                       Text(
                         'СЕГОДНЯ',
                         style: TextStyle(
                           fontSize: 10,
-                          color: Color(0xFFB8ACFF),
+                          color: PlannerStyles.accent,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -207,9 +207,9 @@ class _MobileDayCard extends StatelessWidget {
                 const SizedBox(height: 12),
 
                 if (tasks.isEmpty)
-                  const Text(
+                  Text(
                     'Нет запланированных задач',
-                    style: TextStyle(color: Color(0xFF858594), fontSize: 12),
+                    style: TextStyle(color: PlannerStyles.textMuted, fontSize: 12),
                   )
                 else
                   ...tasks.map(
@@ -231,10 +231,10 @@ class _MobileDayCard extends StatelessWidget {
               child: IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: const Color(0xFFB8ACFF).withValues(alpha: 0.10),
+                    color: PlannerStyles.accent.withValues(alpha: 0.10),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: const Color(0xFFB8ACFF),
+                      color: PlannerStyles.accent,
                       width: 2,
                     ),
                   ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 
 import '../models/task_repeat_type.dart';
 import '../models/planner_task.dart';
@@ -26,7 +27,7 @@ class _TaskFormState extends State<TaskForm> {
   DateTime? _reminderAt;
 
   String _selectedOwner = 'Оба';
-  Color _selectedColor = const Color(0xFFB8ACFF);
+  Color _selectedColor = AppTheme.defaultTaskColor;
   bool _isImportant = false;
   String? _validationMessage;
 
@@ -400,11 +401,11 @@ class _TaskFormState extends State<TaskForm> {
                 ],
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'По умолчанию за 15 минут до задачи',
                 style: TextStyle(
                   fontSize: 12,
-                  color: Color(0xFF9B9BAA),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -519,10 +520,10 @@ class _TaskFormState extends State<TaskForm> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF191A22),
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: const Color(0xFF353641),
+                    color: Theme.of(context).dividerColor,
                   ),
                 ),
                 child: Row(
@@ -533,7 +534,7 @@ class _TaskFormState extends State<TaskForm> {
                       decoration: BoxDecoration(
                         color: _selectedColor,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.white24),
+                        border: Border.all(color: Theme.of(context).colorScheme.outline),
                       ),
                     ),
                     const SizedBox(width: 14),
@@ -550,17 +551,17 @@ class _TaskFormState extends State<TaskForm> {
                           const SizedBox(height: 4),
                           Text(
                             _colorToHex(_selectedColor),
-                            style: const TextStyle(
-                              color: Color(0xFF9B9BAA),
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
                               fontSize: 12,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const Icon(
+                    Icon(
                       Icons.palette_outlined,
-                      color: Color(0xFFB8ACFF),
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                   ],
                 ),
@@ -703,7 +704,7 @@ class _ColorPickerDialogState extends State<ColorPickerDialog> {
     ).toColor();
 
     return AlertDialog(
-      backgroundColor: const Color(0xFF25262F),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       title: const Text('Выбор цвета'),
       content: SizedBox(
         width: 360,
@@ -719,7 +720,7 @@ class _ColorPickerDialogState extends State<ColorPickerDialog> {
                 decoration: BoxDecoration(
                   color: _color,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.white24),
+                  border: Border.all(color: Theme.of(context).colorScheme.outline),
                 ),
               ),
 
@@ -739,7 +740,7 @@ class _ColorPickerDialogState extends State<ColorPickerDialog> {
                   max: 360,
                   value: _selectedColor.hue,
                   activeColor: hueColor,
-                  inactiveColor: Colors.grey,
+                  inactiveColor: Theme.of(context).dividerColor,
                   onChanged: (value) {
                     _updateColor(
                       _selectedColor.withHue(value),

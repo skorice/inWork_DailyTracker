@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -97,7 +98,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         const Icon(
                           Icons.calendar_month,
                           size: 52,
-                          color: Color(0xFFB8ACFF),
+                          color: AppTheme.darkAccent,
                         ),
 
                         const SizedBox(height: 28),
@@ -158,7 +159,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             padding: const EdgeInsets.only(bottom: 12),
                             child: Text(
                               _errorMessage!,
-                              style: const TextStyle(color: Colors.redAccent),
+                              style: const TextStyle(color: AppTheme.danger),
                               textAlign: TextAlign.center,
                             ),
                           ),

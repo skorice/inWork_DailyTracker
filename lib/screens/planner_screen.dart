@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/planner_task.dart';
@@ -9,12 +10,15 @@ import '../models/task_repeat_type.dart';
 import '../services/task_service.dart';
 import '../services/task_recurrence.dart';
 import '../services/notification_service.dart';
+import '../theme/planner_styles.dart';
 import '../widgets/task_form.dart';
 import 'movies_screen.dart';
 import 'recepies_screen.dart';
 import 'series_screen.dart';
 import 'shopping_screen.dart';
 import 'settings_screen.dart';
+
+import '../theme/theme_controller.dart';
 
 part 'planner_date_utils.dart';
 part 'planner_task_actions.dart';
@@ -70,10 +74,12 @@ class _PlannerScreenState extends State<PlannerScreen> {
   void initState() {
     super.initState();
 
-    _selectedWeekStart = _startOfWeek(DateTime.now());
-    _selectedTodayDate = _today;
-    final now = DateTime.now();
-    _monthCursor = DateTime(now.year, now.month, 1);
+      themeController.addListener(_handleThemeChanged);
+
+      _selectedWeekStart = _startOfWeek(DateTime.now());
+      _selectedTodayDate = _today;
+      final now = DateTime.now();
+      _monthCursor = DateTime(now.year, now.month, 1);
 
     _tasksSubscription = _taskService.watchTasks().listen(
       (tasks) {
@@ -164,8 +170,8 @@ class _PlannerScreenState extends State<PlannerScreen> {
               children: [
                 Text(
                   accountTitle,
-                  style: const TextStyle(
-                    color: Color(0xFFD6D6E0),
+                  style: TextStyle(
+                    color: PlannerStyles.text,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -173,8 +179,8 @@ class _PlannerScreenState extends State<PlannerScreen> {
                   const SizedBox(height: 4),
                   Text(
                     user!.email!,
-                    style: const TextStyle(
-                      color: Color(0xFF9B9BAA),
+                    style: TextStyle(
+                      color: PlannerStyles.textSecondary,
                       fontSize: 12,
                     ),
                   ),
@@ -188,7 +194,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
           value: 'logout',
           child: Row(
             children: [
-              Icon(Icons.logout_rounded, size: 19, color: Colors.redAccent),
+              Icon(Icons.logout_rounded, size: 19, color: AppTheme.danger),
               SizedBox(width: 10),
               Text('Выйти из аккаунта'),
             ],
@@ -201,17 +207,17 @@ class _PlannerScreenState extends State<PlannerScreen> {
           vertical: compact ? 11 : 12,
         ),
         decoration: BoxDecoration(
-          color: const Color(0xFF191A22),
+          color: PlannerStyles.surface,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFF2D2E39)),
+          border: Border.all(color: PlannerStyles.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.account_circle_outlined,
               size: 21,
-              color: Color(0xFFB8ACFF),
+              color: PlannerStyles.accent,
             ),
             if (!compact) ...[
               const SizedBox(width: 8),
@@ -309,11 +315,16 @@ class _PlannerScreenState extends State<PlannerScreen> {
     return 'Задача сохранена';
   }
 
+void _handleThemeChanged() {
+  if (!mounted) return;
+  setState(() {});
+}
   @override
-  void dispose() {
-    _tasksSubscription?.cancel();
-    super.dispose();
-  }
+void dispose() {
+  themeController.removeListener(_handleThemeChanged);
+  _tasksSubscription?.cancel();
+  super.dispose();
+}
 
   // Разделы, которые будут доступны в верхнем меню.
   static const List<String> _sections = [
@@ -401,8 +412,8 @@ class _PlannerScreenState extends State<PlannerScreen> {
             child: Text(
               _formatWeekRange(_weekStart),
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Color(0xFFD6D6E0),
+              style: TextStyle(
+                color: PlannerStyles.text,
                 fontWeight: FontWeight.w600,
                 fontSize: 13,
               ),
@@ -436,7 +447,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
         ),
         Text(
           _formatWeekRange(_weekStart),
-          style: const TextStyle(color: Color(0xFF9B9BAA), fontSize: 13),
+          style: TextStyle(color: PlannerStyles.textSecondary, fontSize: 13),
         ),
         IconButton(
           tooltip: 'Следующая неделя',
@@ -471,14 +482,14 @@ class _PlannerScreenState extends State<PlannerScreen> {
       selected: isSelected,
       onSelected: (_) => _toggleOwnerFilter(owner),
       showCheckmark: true,
-      checkmarkColor: const Color(0xFF181622),
-      selectedColor: const Color(0xFFB8ACFF),
-      backgroundColor: const Color(0xFF191A22),
+      checkmarkColor: PlannerStyles.onAccent,
+      selectedColor: PlannerStyles.accent,
+      backgroundColor: PlannerStyles.surface,
       side: BorderSide(
-        color: isSelected ? const Color(0xFFB8ACFF) : const Color(0xFF353641),
+        color: isSelected ? PlannerStyles.accent : PlannerStyles.borderStrong,
       ),
       labelStyle: TextStyle(
-        color: isSelected ? const Color(0xFF181622) : const Color(0xFFD6D6E0),
+        color: isSelected ? PlannerStyles.onAccent : PlannerStyles.text,
         fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
       ),
       visualDensity: VisualDensity.compact,
@@ -495,7 +506,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
           Text(
             'Задачи:',
             style: TextStyle(
-              color: const Color(0xFF9B9BAA),
+              color: PlannerStyles.textSecondary,
               fontWeight: FontWeight.w600,
               fontSize: compact ? 12 : 14,
             ),
@@ -683,7 +694,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
                 'Общие планы Коры и Юкича',
                 style: TextStyle(
                   fontSize: isPhone ? 10 : (isCompact ? 12 : 14),
-                  color: const Color(0xFF9B9BAA),
+                  color: PlannerStyles.textSecondary,
                 ),
               ),
             ],
@@ -694,16 +705,16 @@ class _PlannerScreenState extends State<PlannerScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: const Color(0xFF191A22),
+              color: PlannerStyles.surface,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFF2D2E39)),
+              border: Border.all(color: PlannerStyles.border),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.today_rounded,
                   size: 22,
-                  color: Color(0xFFB8ACFF),
+                  color: PlannerStyles.accent,
                 ),
                 const SizedBox(width: 8),
                 Text(_formatDate(_today)),
@@ -714,10 +725,10 @@ class _PlannerScreenState extends State<PlannerScreen> {
         IconButton(
           tooltip: 'Настройки',
           onPressed: _openSettings,
-          icon: const Icon(Icons.settings_outlined, color: Color(0xFFB8ACFF)),
+          icon: Icon(Icons.settings_outlined, color: PlannerStyles.accent),
           style: IconButton.styleFrom(
-            backgroundColor: const Color(0xFF191A22),
-            side: const BorderSide(color: Color(0xFF2D2E39)),
+            backgroundColor: PlannerStyles.surface,
+            side: BorderSide(color: PlannerStyles.border),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
             ),
@@ -755,13 +766,13 @@ class _PlannerScreenState extends State<PlannerScreen> {
                 ),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? const Color(0xFFB8ACFF)
-                      : const Color(0xFF191A22),
+                      ? PlannerStyles.accent
+                      : PlannerStyles.surface,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: isSelected
-                        ? const Color(0xFFB8ACFF)
-                        : const Color(0xFF2D2E39),
+                        ? PlannerStyles.accent
+                        : PlannerStyles.border,
                   ),
                 ),
                 child: Text(
@@ -770,8 +781,8 @@ class _PlannerScreenState extends State<PlannerScreen> {
                     fontSize: compact ? 13 : 14,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                     color: isSelected
-                        ? const Color(0xFF181622)
-                        : const Color(0xFFD6D6E0),
+                        ? PlannerStyles.onAccent
+                        : PlannerStyles.text,
                   ),
                 ),
               ),
@@ -882,8 +893,8 @@ class _PlannerScreenState extends State<PlannerScreen> {
               icon: Icon(icon, size: 18),
               label: Text(label),
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFB8ACFF),
-                foregroundColor: const Color(0xFF181622),
+                backgroundColor: PlannerStyles.accent,
+                foregroundColor: PlannerStyles.onAccent,
                 padding: const EdgeInsets.symmetric(vertical: 9),
               ),
             )
@@ -892,9 +903,9 @@ class _PlannerScreenState extends State<PlannerScreen> {
               icon: Icon(icon, size: 18),
               label: Text(label),
               style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFD6D6E0),
+                foregroundColor: PlannerStyles.text,
                 padding: const EdgeInsets.symmetric(vertical: 14),
-                side: const BorderSide(color: Color(0xFF343542)),
+                side: BorderSide(color: PlannerStyles.borderStrong),
               ),
             ),
     );
@@ -980,7 +991,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
 
           Text(
             _formatFullDate(_selectedTodayDate),
-            style: const TextStyle(color: Color(0xFF9B9BAA)),
+            style: TextStyle(color: PlannerStyles.textSecondary),
           ),
 
           const SizedBox(height: 12),
@@ -993,11 +1004,11 @@ class _PlannerScreenState extends State<PlannerScreen> {
           const SizedBox(height: 8),
 
           if (tasks.isEmpty)
-            const Padding(
+             Padding(
               padding: EdgeInsets.symmetric(vertical: 24),
               child: Text(
                 'На этот день пока нет задач.',
-                style: TextStyle(color: Color(0xFF9B9BAA)),
+                style: TextStyle(color: PlannerStyles.textSecondary),
               ),
             )
           else
@@ -1051,17 +1062,17 @@ class _PlannerScreenState extends State<PlannerScreen> {
           width: double.infinity,
           padding: const EdgeInsets.all(28),
           decoration: BoxDecoration(
-            color: const Color(0xFF191A22),
+            color: PlannerStyles.surface,
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: const Color(0xFF2D2E39)),
+            border: Border.all(color: PlannerStyles.border),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
+              Icon(
                 Icons.construction_rounded,
                 size: 42,
-                color: Color(0xFFB8ACFF),
+                color: PlannerStyles.accent,
               ),
 
               const SizedBox(height: 16),
@@ -1076,11 +1087,11 @@ class _PlannerScreenState extends State<PlannerScreen> {
 
               const SizedBox(height: 10),
 
-              const Text(
+               Text(
                 'Этот раздел пока в разработке. '
                 'Сначала создадим основной ежедневник.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Color(0xFF9B9BAA), height: 1.5),
+                style: TextStyle(color: PlannerStyles.textSecondary, height: 1.5),
               ),
 
               const SizedBox(height: 22),

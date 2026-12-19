@@ -2,7 +2,6 @@ part of 'planner_screen.dart';
 
 // Вспомогательные константы и функции форматирования дат.
 
-// Названия дней и месяцев на русском языке.
 const List<String> _weekdays = [
   'Понедельник',
   'Вторник',
@@ -48,11 +47,9 @@ const List<String> _shortMonths = [
 String _formatTime(DateTime dateTime) {
   final hour = dateTime.hour.toString().padLeft(2, '0');
   final minute = dateTime.minute.toString().padLeft(2, '0');
-
   return '$hour:$minute';
 }
 
-// Вспомогательные функции форматирования дат.
 String _formatDate(DateTime date) {
   return '${date.day} ${_months[date.month - 1]}';
 }

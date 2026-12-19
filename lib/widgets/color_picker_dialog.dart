@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 
 class ColorPickerDialog extends StatefulWidget {
   const ColorPickerDialog({
@@ -84,7 +85,7 @@ class _ColorPickerDialogState extends State<ColorPickerDialog> {
     ).toColor();
 
     return AlertDialog(
-      backgroundColor: const Color(0xFF25262F),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       title: const Text('Выбор цвета'),
       content: SizedBox(
         width: 360,
@@ -99,7 +100,7 @@ class _ColorPickerDialogState extends State<ColorPickerDialog> {
                 decoration: BoxDecoration(
                   color: _color,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.white24),
+                  border: Border.all(color: Theme.of(context).colorScheme.outline),
                 ),
               ),
 
@@ -118,7 +119,7 @@ class _ColorPickerDialogState extends State<ColorPickerDialog> {
                   max: 360,
                   value: _selectedColor.hue,
                   activeColor: hueColor,
-                  inactiveColor: Colors.grey,
+                  inactiveColor: Theme.of(context).dividerColor,
                   onChanged: (value) {
                     _updateColor(_selectedColor.withHue(value));
                   },
