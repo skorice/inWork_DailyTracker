@@ -344,6 +344,15 @@ class _PlannerScreenState extends State<PlannerScreen> {
     });
   }
 
+  void _selectMonthDate(DateTime date) {
+    setState(() {
+      _selectedTodayDate = date;
+      _selectedWeekStart = _startOfWeek(date);
+      _activeSection = 'План';
+      _mobileView = PlannerMobileView.today;
+    });
+  }
+
   // Начало выбранной недели - понедельник.
   DateTime get _weekStart => _selectedWeekStart;
 

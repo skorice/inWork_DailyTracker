@@ -35,7 +35,7 @@ msix_config:
   display_name: DailyTracker
   publisher_display_name: DailyTracker
   identity_name: com.example.dailytracker
-  msix_version: 1.0.2.0
+  msix_version: 1.0.2.1
   logo_path: assets/images/dailytracker_logo.png
   capabilities: internetClient
   output_path: build/msix
